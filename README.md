@@ -1,6 +1,6 @@
 ![Cauce: a self-hosted Rust reverse proxy](docs/assets/cauce-cover.svg)
 
-**English** · [Español](README.es.md) · [Product brief (PDF)](docs/CAUCE-brief.pdf)
+**English** · [Español](README.es.md) · [Product brief (PDF)](docs/CAUCE-brief.pdf) · [Docker Hub](https://hub.docker.com/r/obahamondev/cauce/tags)
 
 Cauce is an Apache-2.0 reverse proxy for teams that want one front door for HTTP APIs and long-lived streams. Run it on your infrastructure, describe routes in versioned YAML, and see how traffic moves through your services.
 
@@ -28,6 +28,8 @@ Once a request reaches the origin, the direct transport can stream responses on 
 The measurements use the qualified direct HTTP/1.1 path with 1 KiB responses. The product default passed the TLS continuity and fallback tests.
 
 ### Run the Docker Hub image
+
+The public [`obahamondev/cauce:v0.10.0` image](https://hub.docker.com/r/obahamondev/cauce/tags) is available for Linux ARM64 and AMD64. It is an installable container, not a hosted Cauce service.
 
 Use a YAML configuration with an upstream reachable from the container and a listener on `0.0.0.0:8080`. If the configuration enables HTTPS, mount its certificate and key at the paths it specifies.
 
@@ -64,7 +66,7 @@ cargo test --locked
 
 The current development checkpoint supports HTTP/1.1, HTTP/2, downstream HTTP/3, gRPC, WebSocket, SSE, static files, memory and disk caching, compression, TCP/UDP, TLS passthrough, Stream TLS, mTLS, ACME HTTP-01, FastCGI, uWSGI, SCGI and mail proxying. See [STATUS.md](STATUS.md) and the [Milestone 11 report](docs/PERFORMANCE-MILESTONE-11.md) for tested scope and limitations.
 
-Cauce 1.0 remains unqualified. Complete NGINX behavioral parity, current native competitive performance and multicore scaling remain open. The product brief describes an earlier checkpoint.
+Cauce 1.0 remains unqualified. Complete NGINX behavioral parity, current native competitive performance and multicore scaling remain open. The bilingual product brief describes this public development snapshot and does not qualify it for production.
 
 [Configuration](docs/CONFIGURATION.md) · [Architecture](docs/ARCHITECTURE.md) · [HTTP/2 and gRPC](docs/HTTP2.md) · [Observability](docs/LOGGING.md) · [License](LICENSE)
 
