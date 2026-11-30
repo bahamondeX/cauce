@@ -21,6 +21,7 @@ mod diagnostics;
 mod dns;
 mod execution;
 mod expression;
+mod fast_upstream;
 mod headers;
 mod health;
 mod http3;

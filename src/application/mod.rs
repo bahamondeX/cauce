@@ -4,7 +4,7 @@ mod cgi;
 pub(crate) mod config;
 mod envelope;
 mod fastcgi;
-mod response;
+pub(crate) mod response;
 
 use config::Protocol;
 

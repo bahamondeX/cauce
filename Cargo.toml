@@ -1,6 +1,6 @@
 [package]
 name = "cauce"
-version = "0.9.1"
+version = "0.10.0"
 default-run = "cauce"
 edition = "2021"
 rust-version = "1.89"
@@ -24,6 +24,7 @@ fuzzing = []
 [dependencies]
 futures-util = { version = "0.3", default-features = false, features = ["std"] }
 httpdate = "1"
+httparse = "=1.10.1"
 anyhow = "1"
 async-compression = { version = "0.4", optional = true, default-features = false, features = ["tokio", "gzip", "brotli"] }
 bytes = "1"
@@ -67,3 +68,10 @@ cc = "1"
 lto = "thin"
 codegen-units = 1
 strip = true
+
+# Optimize the DNS resolver crates for release binary size.
+[profile.release.package.hickory-proto]
+opt-level = "s"
+
+[profile.release.package.hickory-resolver]
+opt-level = "s"

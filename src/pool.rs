@@ -318,6 +318,7 @@ impl Endpoint {
 }
 
 enum Exclusive {
+    Fast(crate::fast_upstream::Returned),
     Http1 {
         sender: SendRequest<ProxyBody>,
         driver: AbortHandle,
@@ -331,6 +332,11 @@ enum Exclusive {
 impl Exclusive {
     fn is_closed(&self) -> bool {
         match self {
+            Self::Fast(slot) => !slot
+                .lock()
+                .unwrap()
+                .as_mut()
+                .is_some_and(|conn| conn.idle()),
             Self::Http1 { sender, .. } => sender.is_closed(),
             Self::Application { socket, .. } => socket.is_none(),
         }
@@ -537,7 +543,7 @@ fn spawn_driver(
     .abort_handle()
 }
 
-struct DriverCapacity {
+pub(crate) struct DriverCapacity {
     id: u64,
     global: Option<OwnedSemaphorePermit>,
     endpoint: Option<OwnedSemaphorePermit>,
@@ -759,6 +765,62 @@ impl Lease {
     pub fn upload_guard(&self) -> Option<UploadGuard> {
         self.h2.as_ref().map(|h| UploadGuard { _hold: h.clone() })
     }
+    pub(crate) fn has_fast_socket(&self) -> bool {
+        self.connection
+            .as_ref()
+            .is_some_and(|c| matches!(c.transport, Exclusive::Fast(_)))
+    }
+    pub(crate) async fn direct_http1(
+        &mut self,
+        path: &str,
+        ip: &str,
+        id: &str,
+        head: &mut bytes::BytesMut,
+        client: &mut (impl tokio::io::AsyncWrite + Unpin + Send),
+    ) -> Result<(bool, usize)> {
+        let Exclusive::Fast(slot) = &self.connection.as_ref().expect("exclusive lease").transport
+        else {
+            anyhow::bail!("direct socket unavailable");
+        };
+        let mut socket = slot
+            .lock()
+            .unwrap()
+            .take()
+            .ok_or_else(|| anyhow!("direct socket missing"))?;
+        let (reusable, keep_client, bytes) = socket
+            .direct(
+                path,
+                self.endpoint.host.as_bytes(),
+                ip,
+                id,
+                head,
+                &self.pool.limits,
+                client,
+            )
+            .await?;
+        if reusable {
+            *slot.lock().unwrap() = Some(socket);
+        }
+        Ok((keep_client, bytes))
+    }
+    pub(crate) async fn fast_request(
+        &mut self,
+        req: Request<ProxyBody>,
+        limits: &Limits,
+        exchange: Option<&diagnostics::Exchange>,
+    ) -> Result<Response<crate::fast_upstream::FastBody>> {
+        let Exclusive::Fast(slot) = &self.connection.as_ref().expect("exclusive lease").transport
+        else {
+            unreachable!()
+        };
+        let socket = slot.lock().unwrap().take().expect("exclusive fast socket");
+        if let Some(event) = exchange {
+            event.stage("upstream_sender_wait", "started");
+            event.stage("upstream_sender_ready", "ready");
+            event.stage("upstream_request_submitted", "fast");
+        }
+        socket.exchange(req, limits, slot.clone()).await
+    }
     pub async fn send_request(
         &mut self,
         req: Request<ProxyBody>,
@@ -766,6 +828,25 @@ impl Lease {
     ) -> hyper::Result<Response<Incoming>> {
         if let Some(exchange) = exchange {
             exchange.stage("upstream_sender_wait", "started");
+        }
+        // Install Hyper for an ineligible request on the same uncommitted stream.
+        if let Some(conn) = self.connection.as_mut() {
+            if let Exclusive::Fast(slot) = &conn.transport {
+                let raw = slot.lock().unwrap().take().expect("exclusive fast socket");
+                let mut http = hyper::client::conn::http1::Builder::new();
+                http.max_headers(self.pool.limits.max_headers)
+                    .max_header_size(self.pool.limits.max_header_bytes)
+                    .max_buf_size(self.pool.limits.max_header_bytes);
+                let (sender, driver) = http.handshake(TokioIo::new(raw.io)).await?;
+                conn.transport = Exclusive::Http1 {
+                    sender,
+                    driver: spawn_driver(
+                        driver.with_upgrades(),
+                        conn._capacity.clone(),
+                        "upstream_http1",
+                    ),
+                };
+            }
         }
         if let Some(h2) = &self.h2 {
             let mut sender = h2.connection.sender.clone();
@@ -820,7 +901,7 @@ impl Lease {
             .as_ref()
             .is_some_and(|connection| match &connection.transport {
                 Exclusive::Http1 { sender, .. } => sender.is_ready() || sender.is_closed(),
-                Exclusive::Application { .. } => true,
+                Exclusive::Fast(_) | Exclusive::Application { .. } => true,
             })
     }
 
@@ -1160,6 +1241,79 @@ impl Pool {
         }
     }
 
+    /// Reuse an exclusive raw socket synchronously. Opening and DNS refresh
+    /// retain the normal pool path and are boxed only on the cold branch.
+    pub(crate) async fn acquire_direct(
+        self: &Arc<Self>,
+        generation: Arc<Generation>,
+        endpoint: Arc<Endpoint>,
+        policy: &crate::upstream_policy::UpstreamPolicy,
+    ) -> Result<Lease> {
+        if endpoint.resolver.is_none() && endpoint.circuit.is_none() && !policy.http1_wire_idle {
+            let begin = Instant::now();
+            let key = Key {
+                generation: generation.version,
+                upstream: endpoint.pool_index,
+            };
+            let connection = {
+                let mut idle = self.lock_idle(key, "acquire_http1");
+                self.take_idle_h1(&mut idle, key)
+            };
+            if let Some(connection) = connection {
+                self.metrics
+                    .pool_wait_us
+                    .fetch_add((ms(begin) * 1000.0) as u64, Ordering::Relaxed);
+                self.metrics.reused.fetch_add(1, Ordering::Relaxed);
+                endpoint.inflight.fetch_add(1, Ordering::Relaxed);
+                return Ok(Lease {
+                    health_attempt: None,
+                    connection: Some(connection),
+                    pool: self.clone(),
+                    generation,
+                    endpoint,
+                    h2: None,
+                });
+            }
+        }
+        self.boxed_acquire(generation, endpoint, policy)
+            .await
+            .map(|(lease, _)| lease)
+    }
+
+    #[cold]
+    #[inline(never)]
+    fn boxed_acquire<'a>(
+        self: &'a Arc<Self>,
+        generation: Arc<Generation>,
+        endpoint: Arc<Endpoint>,
+        policy: &'a crate::upstream_policy::UpstreamPolicy,
+    ) -> std::pin::Pin<
+        Box<impl std::future::Future<Output = Result<(Lease, Option<Attempt>)>> + Send + 'a>,
+    > {
+        Box::pin(self.acquire_with(generation, endpoint, false, policy))
+    }
+
+    fn take_idle_h1(&self, idle: &mut Idle, key: Key) -> Option<Connection> {
+        let Idle {
+            connections,
+            h1_count,
+            ..
+        } = idle;
+        let list = connections.get_mut(&key)?;
+        while let Some(mut c) = list.pop() {
+            *h1_count -= 1;
+            c.idle_credit.take();
+            if dns::Address::current(&c.address)
+                && !c.transport.is_closed()
+                && c.idle_since.elapsed().as_millis() < self.limits.idle_connection_ms as u128
+                && c.born.elapsed().as_millis() < self.limits.max_connection_age_ms as u128
+            {
+                return Some(c);
+            }
+        }
+        None
+    }
+
     async fn acquire_transport(
         self: &Arc<Self>,
         generation: Arc<Generation>,
@@ -1186,25 +1340,8 @@ impl Pool {
                 {
                     let mut idle = self.lock_idle(key, "acquire_http1");
                     if !policy.http1_wire_idle {
-                        let Idle {
-                            connections,
-                            h1_count,
-                            ..
-                        } = &mut *idle;
-                        if let Some(list) = connections.get_mut(&key) {
-                            while let Some(mut c) = list.pop() {
-                                *h1_count -= 1;
-                                c.idle_credit.take();
-                                if dns::Address::current(&c.address)
-                                    && !c.transport.is_closed()
-                                    && c.idle_since.elapsed().as_millis()
-                                        < self.limits.idle_connection_ms as u128
-                                    && c.born.elapsed().as_millis()
-                                        < self.limits.max_connection_age_ms as u128
-                                {
-                                    return Ok::<_, anyhow::Error>((Some(c), None));
-                                }
-                            }
+                        if let Some(c) = self.take_idle_h1(&mut idle, key) {
+                            return Ok::<_, anyhow::Error>((Some(c), None));
                         }
                     } else if endpoint.slots.available_permits() == 0 {
                         // A native idle socket for this endpoint can hold the
@@ -1666,6 +1803,22 @@ impl Pool {
                 socket: Some(socket),
                 returned: None,
             }
+        } else if policy.lab_fast
+            && !policy.http1_wire_idle
+            && !e.config.address.starts_with("unix:")
+        {
+            let (socket, token, selected) = self.connect_tcp(e, attempt, policy).await?;
+            address = token;
+            peer = Some(selected);
+            let io: crate::fast_upstream::Io = if let Some(settings) = &e.config.tls {
+                Box::new(Self::handshake_tls(e, settings, socket, attempt, policy).await?)
+            } else {
+                Box::new(socket)
+            };
+            let io = Box::new(diagnostics::Io::new(io, "upstream", Some(capacity.id)));
+            Exclusive::Fast(Arc::new(Mutex::new(Some(
+                crate::fast_upstream::FastUpstreamConn::new(io, capacity.clone()),
+            ))))
         } else {
             let mut http = hyper::client::conn::http1::Builder::new();
             http.max_headers(self.limits.max_headers)
@@ -2025,6 +2178,7 @@ mod pool_tests {
                 host: "example.test".into(),
                 parent: None,
                 internal: None,
+                direct_http1: false,
                 http_policy: Default::default(),
                 upstream_policy: None,
                 path_prefix: "/".into(),

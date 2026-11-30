@@ -169,36 +169,25 @@ impl Runtime {
             .filter(|_| acceptor.is_some())
             .cloned();
         let mut lifecycle = diagnostics::Task::new("downstream", downstream);
-        tasks.spawn(async move {
+        let task = async move {
             let _peer_slot = peer_slot;
             let session_slot = slot;
             let secure = acceptor.is_some();
             let mut negotiated_h2 = false;
             let socket: Box<dyn ClientIo> = if let Some(acceptor) = acceptor {
-                match tokio::time::timeout(
-                    Duration::from_millis(l.tls_handshake_ms),
-                    acceptor.accept(socket),
+                let Some((stream, h2_selected)) = tls_handshake(
+                    acceptor,
+                    socket,
+                    l.tls_handshake_ms,
+                    l.stream_idle_ms,
+                    &mut lifecycle,
                 )
                 .await
-                {
-                    Ok(Ok(stream)) => {
-                        negotiated_h2 = stream.get_ref().1.alpn_protocol() == Some(b"h2");
-                        Box::new(transport::WriteTimeout::new(
-                            stream,
-                            Duration::from_millis(l.stream_idle_ms),
-                        ))
-                    }
-                    error => {
-                        if let Some(task) = &mut lifecycle {
-                            match error {
-                                Ok(Err(error)) => task.finish("tls_error", Some(&error)),
-                                Err(error) => task.finish("tls_timeout", Some(&error)),
-                                Ok(Ok(_)) => unreachable!(),
-                            }
-                        }
-                        return;
-                    }
-                }
+                else {
+                    return;
+                };
+                negotiated_h2 = h2_selected;
+                stream
             } else {
                 Box::new(transport::WriteTimeout::new(
                     socket,
@@ -220,8 +209,98 @@ impl Runtime {
             } else {
                 client.serve::<false>(socket, l, h2, None).await;
             }
-        });
+        };
+        if layout_enabled() {
+            eprintln!(
+                "cauce-idle-layout connection_task={}",
+                std::mem::size_of_val(&task)
+            );
+        }
+        tasks.spawn(task);
     }
+}
+
+#[cold]
+#[inline(never)]
+fn tls_handshake<I: ClientIo + 'static>(
+    acceptor: TlsAcceptor,
+    socket: I,
+    handshake_ms: u64,
+    idle_ms: u64,
+    lifecycle: &mut Option<diagnostics::Task>,
+) -> std::pin::Pin<
+    Box<impl std::future::Future<Output = Option<(Box<dyn ClientIo>, bool)>> + Send + '_>,
+> {
+    Box::pin(async move {
+        match tokio::time::timeout(Duration::from_millis(handshake_ms), acceptor.accept(socket))
+            .await
+        {
+            Ok(Ok(stream)) => {
+                record_tls_layout(&stream);
+                let h2 = stream.get_ref().1.alpn_protocol() == Some(b"h2");
+                let socket: Box<dyn ClientIo> = Box::new(transport::WriteTimeout::new(
+                    stream,
+                    Duration::from_millis(idle_ms),
+                ));
+                Some((socket, h2))
+            }
+            error => {
+                if let Some(task) = lifecycle {
+                    match error {
+                        Ok(Err(error)) => task.finish("tls_error", Some(&error)),
+                        Err(error) => task.finish("tls_timeout", Some(&error)),
+                        Ok(Ok(_)) => unreachable!(),
+                    }
+                }
+                None
+            }
+        }
+    })
+}
+
+#[cold]
+#[inline(never)]
+fn boxed_head_read(
+    socket: Box<dyn ClientIo>,
+    max_bytes: usize,
+    max_headers: usize,
+) -> std::pin::Pin<
+    Box<
+        impl std::future::Future<
+                Output = std::io::Result<transport::prefixed::PrefixedIo<Box<dyn ClientIo>>>,
+            > + Send,
+    >,
+> {
+    Box::pin(transport::prefixed::read_head(
+        socket,
+        max_bytes,
+        max_headers,
+    ))
+}
+
+fn layout_enabled() -> bool {
+    std::env::var_os("CAUCE_LAB_IDLE_LAYOUT").as_deref() == Some(std::ffi::OsStr::new("1"))
+}
+
+#[cold]
+fn record_tls_layout<I>(stream: &tokio_rustls::server::TlsStream<I>) {
+    if layout_enabled() {
+        eprintln!(
+            "cauce-idle-layout tls_stream={} server_connection={}",
+            std::mem::size_of_val(stream),
+            std::mem::size_of_val(stream.get_ref().1)
+        );
+    }
+}
+
+fn measured_direct<F>(future: F) -> F {
+    if layout_enabled() {
+        eprintln!(
+            "cauce-idle-layout direct_session={}",
+            std::mem::size_of_val(&future)
+        );
+    }
+    future
 }
 
 struct Client {
@@ -237,6 +316,72 @@ struct Client {
 
 impl Client {
     async fn serve<const ADVERTISE: bool>(
+        self,
+        socket: Box<dyn ClientIo>,
+        l: Limits,
+        h2: Http2Config,
+        alt_svc: Option<HeaderValue>,
+    ) {
+        let mut client = self;
+        let socket = if client.secure
+            && !client.negotiated_h2
+            && !ADVERTISE
+            && transport::prefixed::direct_enabled()
+            && client
+                .state
+                .generation
+                .read()
+                .unwrap()
+                .config
+                .routes
+                .iter()
+                .any(|route| route.direct_http1)
+        {
+            match measured_direct(transport::prefixed::serve_direct(
+                socket,
+                &client.state,
+                client.peer,
+                &l,
+                &mut client.shutdown,
+            ))
+            .await
+            {
+                Some(io) => Box::new(io) as Box<dyn ClientIo>,
+                None => return,
+            }
+        } else if client.secure && !client.negotiated_h2 && transport::prefixed::listener_enabled()
+        {
+            let read = boxed_head_read(socket, l.max_header_bytes, l.max_headers);
+            let handoff = tokio::select! {
+                biased;
+                _ = client.shutdown.changed() => return,
+                result = tokio::time::timeout(Duration::from_millis(l.client_headers_ms), read) => result,
+            };
+            match handoff {
+                Ok(Ok(io)) => Box::new(io) as Box<dyn ClientIo>,
+                _ => return,
+            }
+        } else {
+            socket
+        };
+        client
+            .boxed_hyper::<ADVERTISE>(socket, l, h2, alt_svc)
+            .await;
+    }
+
+    #[cold]
+    #[inline(never)]
+    fn boxed_hyper<const ADVERTISE: bool>(
+        self,
+        socket: Box<dyn ClientIo>,
+        l: Limits,
+        h2: Http2Config,
+        alt_svc: Option<HeaderValue>,
+    ) -> std::pin::Pin<Box<impl std::future::Future<Output = ()> + Send>> {
+        Box::pin(self.serve_hyper::<ADVERTISE>(socket, l, h2, alt_svc))
+    }
+
+    async fn serve_hyper<const ADVERTISE: bool>(
         self,
         socket: Box<dyn ClientIo>,
         l: Limits,

@@ -607,6 +607,7 @@ mod tests {
             host: host.into(),
             parent: None,
             internal: None,
+            direct_http1: false,
             http_policy: Default::default(),
             upstream_policy: None,
             path_prefix: path.into(),

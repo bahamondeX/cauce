@@ -480,11 +480,18 @@ pub struct UpstreamTls {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cipher_suites: Option<Vec<String>>,
 }
+fn default_direct_http1() -> bool {
+    true
+}
+
 #[derive(Clone, Deserialize, Serialize, PartialEq, Debug)]
 #[serde(deny_unknown_fields)]
 pub struct Route {
     pub id: String,
     pub host: String,
+    /// Enables the direct HTTP/1 path for eligible requests on this route.
+    #[serde(default = "default_direct_http1", skip_serializing_if = "bool::clone")]
+    pub(crate) direct_http1: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub parent: Option<Box<str>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]

@@ -13,6 +13,30 @@ Cauce is an Apache-2.0 reverse proxy for teams that want one front door for HTTP
 | Change routes without an avoidable restart | Check YAML or legacy TOML offline. Reload compatible configuration and TLS material atomically; an invalid candidate leaves the current configuration running. |
 | Operate it yourself | Inbound HTTPS, configurable upstream TLS with certificate and hostname verification, graceful draining, Prometheus metrics, and optional structured JSONL access logs and collector. |
 
+## Direct HTTP/1.1 in v0.10.0
+
+Cauce uses the direct transport by default for eligible HTTP/1.1 requests over TLS. Hyper serves requests outside that path, including HTTP/2 and uploads. Set `CAUCE_DISABLE_DIRECT_HTTP1=1` to disable the direct transport process-wide, or set `direct_http1: false` in YAML (`direct_http1 = false` in TOML) for a single route.
+
+Once a request reaches the origin, the direct transport can stream responses on the same upstream connection with one dispatch. This includes 404 responses, bodies larger than 8 KiB, 204/304, and chunked responses with trailers. For an EOF-delimited response, Cauce streams through EOF and closes the downstream connection.
+
+| Verified on Colima Linux ARM64 | 40 TLS clients | 100 TLS clients |
+| --- | ---: | ---: |
+| Connection future | 2,528 B | 2,528 B |
+| Allocation calls per GET | 2.000 | 2.000 |
+| Drained RssAnon | 1,280 KiB | 1,920 KiB |
+
+The measurements use the qualified direct HTTP/1.1 path with 1 KiB responses. The product default passed the TLS continuity and fallback tests.
+
+### Run the Docker Hub image
+
+Use a YAML configuration with an upstream reachable from the container and a listener on `0.0.0.0:8080`. If the configuration enables HTTPS, mount its certificate and key at the paths it specifies.
+
+```sh
+docker run --rm --name cauce -p 127.0.0.1:8080:8080 \
+  --mount type=bind,src="$PWD/cauce.yaml",dst=/etc/cauce/cauce.yaml,readonly \
+  bahamondex/cauce:v0.10.0 /etc/cauce/cauce.yaml
+```
+
 ## Try it locally
 
 With Docker and Docker Compose:

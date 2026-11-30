@@ -95,7 +95,7 @@ fn status_code(input: &[u8]) -> Result<StatusCode> {
     Ok(status)
 }
 
-pub(super) fn content_length(headers: &HeaderMap) -> Result<Option<u64>> {
+pub(crate) fn content_length(headers: &HeaderMap) -> Result<Option<u64>> {
     let mut lengths = headers.get_all(header::CONTENT_LENGTH).iter();
     let Some(first) = lengths.next() else {
         return Ok(None);

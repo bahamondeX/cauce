@@ -1192,6 +1192,7 @@
       ],
       "properties": {
         "internal": {"type": "boolean"},
+        "direct_http1": {"type": "boolean", "default": true},
         "connect_retry": {
           "type": "object", "additionalProperties": false, "required": ["rate", "concurrent"],
           "properties": {

@@ -167,6 +167,7 @@ impl DeclaredUpstreamPolicy {
             socket_keepalive: self.socket_keepalive.unwrap_or_default(),
             source_bind: None,
             application_header_bytes,
+            lab_fast: false,
             http1_wire_idle: self.http1_wire_idle.unwrap_or_default(),
         })
     }
@@ -191,6 +192,7 @@ pub(crate) struct UpstreamPolicy {
     pub socket_keepalive: SocketKeepalive,
     pub source_bind: Option<std::net::SocketAddr>,
     pub application_header_bytes: Option<usize>,
+    pub lab_fast: bool,
     pub http1_wire_idle: bool,
     pub request_buffer: Option<crate::upstream_buffer::Buffer>,
     pub response_buffer: Option<crate::upstream_buffer::ResponseBuffer>,

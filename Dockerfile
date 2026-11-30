@@ -39,6 +39,11 @@ COPY --from=builder /usr/local/bin/cauce-built /cauce
 COPY --from=builder /usr/local/bin/cauce-collector-built /cauce-collector
 
 FROM debian:bookworm-slim@sha256:734a72b3d6142a71993b4bc580ca01d8ca687f77a2c422d96a961d3376b179bc
+ARG OCI_REVISION
+ARG OCI_VERSION
+LABEL org.opencontainers.image.source="https://github.com/bahamondeX/cauce" \
+      org.opencontainers.image.revision="${OCI_REVISION}" \
+      org.opencontainers.image.version="${OCI_VERSION}"
 RUN groupadd --gid 10001 cauce && useradd --uid 10001 --gid 10001 --no-create-home cauce \
     && mkdir -p /etc/cauce /var/log/cauce /var/lib/cauce && chown 10001:10001 /var/log/cauce /var/lib/cauce
 COPY --from=builder /usr/local/bin/cauce-built /usr/local/bin/cauce

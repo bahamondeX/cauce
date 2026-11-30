@@ -91,7 +91,7 @@ fn child_request_id(parent: &str, sequence: usize) -> HeaderValue {
         .expect("child request ID is a valid header value")
 }
 
-fn headers_exceed_limits(headers: &HeaderMap, limits: &Limits) -> bool {
+pub(crate) fn headers_exceed_limits(headers: &HeaderMap, limits: &Limits) -> bool {
     headers.len() > limits.max_headers
         || headers
             .iter()
@@ -100,7 +100,7 @@ fn headers_exceed_limits(headers: &HeaderMap, limits: &Limits) -> bool {
             > limits.max_header_bytes
 }
 
-fn strip_hop(headers: &mut HeaderMap) {
+pub(crate) fn strip_hop(headers: &mut HeaderMap) {
     let named: Vec<_> = headers
         .get_all(CONNECTION)
         .iter()
@@ -170,7 +170,7 @@ fn remaining_grpc_timeout(duration: Duration) -> String {
     }
     "99999999H".into()
 }
-fn invalid_framing(headers: &HeaderMap) -> bool {
+pub(crate) fn invalid_framing(headers: &HeaderMap) -> bool {
     (headers.contains_key(CONTENT_LENGTH) && headers.contains_key(TRANSFER_ENCODING))
         || headers.get_all(CONTENT_LENGTH).iter().count() > 1
         || headers.get_all(TRANSFER_ENCODING).iter().count() > 1
@@ -287,6 +287,7 @@ fn record_grpc_deadline(
 }
 enum OriginBody {
     Http(Incoming),
+    Fast(crate::fast_upstream::FastBody),
     Application(crate::application::ResponseBody),
     Buffered(crate::upstream_buffer::Replay),
     Progressive(crate::upstream_buffer::ProgressiveBody),
@@ -296,6 +297,9 @@ impl OriginBody {
     fn into_pipe(self) -> ProxyBody {
         use http_body_util::BodyExt;
         match self {
+            Self::Fast(body) => body
+                .map_err(|e| -> body::BoxError { Box::new(e) })
+                .boxed_unsync(),
             Self::Http(body) => body
                 .map_err(|error| -> body::BoxError { Box::new(error) })
                 .boxed_unsync(),
@@ -307,6 +311,7 @@ impl OriginBody {
     }
     fn is_end_stream(&self) -> bool {
         match self {
+            Self::Fast(body) => body.is_end_stream(),
             Self::Http(body) => body.is_end_stream(),
             Self::Application(body) => body.is_end_stream(),
             Self::Buffered(body) => body.len == 0,
@@ -322,15 +327,25 @@ struct OriginHeaders {
     request_id: HeaderValue,
 }
 
+fn use_origin_form(uri: &mut hyper::Uri) {
+    if uri.scheme().is_some() || uri.authority().is_some() || uri.path_and_query().is_none() {
+        let path = uri
+            .path_and_query()
+            .cloned()
+            .unwrap_or_else(|| hyper::http::uri::PathAndQuery::from_static("/"));
+        *uri = path.into();
+    }
+}
+
 impl OriginHeaders {
     fn apply<B>(self, request: &mut Request<B>, endpoint: &Endpoint) {
-        let path = request
-            .uri()
-            .path_and_query()
-            .map_or("/", |path| path.as_str());
         let upstream_h2 = endpoint.config.protocol == UpstreamProtocol::Http2;
-        let uri = if upstream_h2 {
-            format!(
+        if upstream_h2 {
+            let path = request
+                .uri()
+                .path_and_query()
+                .map_or("/", |value| value.as_str());
+            let uri = format!(
                 "{}://{}{}",
                 if endpoint.config.tls.is_some() {
                     "https"
@@ -339,11 +354,11 @@ impl OriginHeaders {
                 },
                 endpoint.config.host,
                 path
-            )
+            );
+            *request.uri_mut() = uri.parse().expect("validated authority and request path");
         } else {
-            path.to_owned()
-        };
-        *request.uri_mut() = uri.parse().expect("validated authority and request path");
+            use_origin_form(request.uri_mut());
+        }
         *request.version_mut() = if upstream_h2 {
             hyper::Version::HTTP_2
         } else {
@@ -522,6 +537,7 @@ impl Revalidation {
         // Use the same storage policy and completeness checks as foreground fills.
         if let Some(capture) = fill.capture(parts.status, &parts.headers, false).await {
             let published = match body {
+                OriginBody::Fast(body) => capture.collect(body).await,
                 OriginBody::Http(body) => capture.collect(body).await,
                 OriginBody::Application(body) => capture.collect(body).await,
                 OriginBody::Buffered(_) | OriginBody::Progressive(_) => {
@@ -1391,6 +1407,15 @@ where
         .upstream_policy
         .as_deref()
         .unwrap_or(&generation.upstream_defaults);
+    let mut lab_policy = *upstream_policy;
+    lab_policy.lab_fast = crate::fast_upstream::enabled(&route.id)
+        && req.body().is_end_stream()
+        && req.method() == hyper::Method::GET
+        && !req.headers().contains_key(hyper::header::UPGRADE)
+        && !grpc
+        && !upstream_policy.http1_wire_idle
+        && route.application.is_none();
+    let upstream_policy = &lab_policy;
     if route.upstream_policy.is_some() {
         deadline = deadline.min(tokio::time::Instant::from_std(started) + upstream_policy.request);
     }
@@ -2748,6 +2773,16 @@ where
                 .application_request(upstream_req, context)
                 .await
                 .map(|res| res.map(OriginBody::Application))
+        } else if upstream_policy.lab_fast
+            && lease.has_fast_socket()
+            && uploaded.load(Ordering::Acquire)
+            && crate::fast_upstream::accepts(&upstream_req)
+            && crate::fast_upstream::head_fits(&upstream_req, limits)
+        {
+            lease
+                .fast_request(upstream_req, limits, exchange.as_ref())
+                .await
+                .map(|r| r.map(OriginBody::Fast))
         } else {
             lease
                 .send_request(upstream_req, exchange.as_ref())
@@ -3165,6 +3200,15 @@ where
         exchange,
     };
     let mut response = response.map(|body| match body {
+        OriginBody::Fast(body) => body::download(
+            body,
+            limits,
+            deadline,
+            upstream_policy.read_idle,
+            completion,
+            false,
+            upstream_visibility.cloned(),
+        ),
         OriginBody::Http(body) => body::download(
             body,
             limits,
@@ -3274,6 +3318,22 @@ pub fn admin(req: Request<Incoming>, state: &State) -> Response<ProxyBody> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn origin_target_preserves_path_and_query_bytes() {
+        for (input, expected) in [
+            ("/p%2Fq?x=1&x=2", "/p%2Fq?x=1&x=2"),
+            ("https://example.test/p%2Fq?x=1&x=2", "/p%2Fq?x=1&x=2"),
+            ("https://example.test", "/"),
+            ("example.test:443", "/"),
+            ("*", "*"),
+        ] {
+            let mut uri: hyper::Uri = input.parse().unwrap();
+            use_origin_form(&mut uri);
+            assert_eq!(uri.to_string(), expected);
+            assert!(uri.authority().is_none() && uri.scheme().is_none());
+        }
+    }
+
     #[test]
     fn rejects_ambiguous_paths() {
         assert!(!normal_path("/api/%2fsecret"));
