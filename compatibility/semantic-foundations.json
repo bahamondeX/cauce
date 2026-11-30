@@ -1,56 +1,56 @@
 {
   "configuration": {
     "depends_on": [],
-    "components": ["src/config.rs:Config::load", "src/routing.rs:location_parents", "scripts/nginx-migration-report.py:expanded_config"],
-    "missing": "Server and protocol scopes and module-specific scalar and list merge rules.",
+    "components": ["src/config.rs:Config::load", "src/routing.rs:location_parents", "scripts/nginx-migration-report.py:expanded_config", "src/config_compiler.rs:DeclaredConfig"],
+    "missing": "Merge rules for remaining HTTP and protocol modules.",
     "tests": ["context rejection", "ancestry and siblings", "reload rollback"],
     "complexity": "high",
     "selectors": ["(?:include|location|server|internal|.*_inherit)$"]
   },
   "variables": {
     "depends_on": ["configuration"],
-    "components": ["src/expression.rs:Expression", "src/actions.rs:Action"],
-    "missing": "Map dependency analysis, captures, later-phase variables and lifetime-specific storage.",
+    "components": ["src/expression.rs:Expression", "src/actions.rs:Action", "src/expression.rs:Program"],
+    "missing": "Upstream and response consumers, invalidation across origin attempts and full NGINX variable semantics.",
     "tests": ["undefined and invalid phase", "lazy evaluation", "rewrite URI change", "expansion bound"],
     "complexity": "high",
     "selectors": ["ngx_(?:http|stream)_(?:map|split_clients|geo)_module", "(?:set|map|geo|volatile)$"]
   },
   "regex": {
     "depends_on": ["configuration"],
-    "components": ["src/routing.rs:Routes::compile", "src/actions.rs:Action"],
-    "missing": "Bounded PCRE2 bridge, named captures and execution budget across candidates.",
+    "components": ["src/routing.rs:Routes::compile", "src/actions.rs:Action", "src/pcre.rs:Pattern"],
+    "missing": "Full compatibility for UTF/UCP, regex context and shared capture semantics.",
     "tests": ["PCRE compatibility", "capture boundaries", "work-limit rejection", "literal fast path"],
     "complexity": "high",
     "selectors": ["(?:rewrite|server_name|proxy_cookie_.*|proxy_redirect)$"]
   },
   "phases": {
     "depends_on": ["configuration", "variables", "regex"],
-    "components": ["src/proxy.rs:handle", "src/actions.rs:Outcome"],
-    "missing": "Server rewrite, synthetic error pages and bounded subrequest execution.",
+    "components": ["src/proxy.rs:handle", "src/actions.rs:Outcome", "src/execution.rs:Navigation"],
+    "missing": "Terminal error_page, try_files and bounded subrequests.",
     "tests": ["phase order", "internal entry", "redirect budgets", "stream cancellation"],
     "complexity": "high",
     "selectors": ["ngx_http_rewrite_module", "(?:return|break|internal|error_page|try_files|mirror|auth_request)$"]
   },
   "headers": {
     "depends_on": ["configuration", "variables", "phases"],
-    "components": ["src/headers.rs:Policy"],
-    "missing": "Expression-enabled fields with module-specific merge and consistent filter ordering.",
+    "components": ["src/headers.rs:Policy", "src/headers.rs:Policy"],
+    "missing": "Full filter ordering, later-phase values and NGINX conditional context.",
     "tests": ["duplicates and status gating", "protected headers", "cache isolation"],
     "complexity": "high",
     "selectors": ["ngx_http_headers_filter_module", "(?:.*_set_header|.*_hide_header|.*_pass_header)$"]
   },
   "access": {
     "depends_on": ["configuration", "phases"],
-    "components": ["src/identity.rs:Policy", "src/admission.rs"],
-    "missing": "Ordered rules, credential providers and method-specific access composition.",
+    "components": ["src/identity.rs:Policy", "src/admission.rs", "src/access.rs:Policy"],
+    "missing": "Authentication providers, satisfy composition and full limit_except context.",
     "tests": ["real IP trust", "ordered rules", "satisfy", "constant policy isolation"],
     "complexity": "high",
     "selectors": ["ngx_http_(?:access|auth.*|limit.*|realip)_module", "(?:satisfy|limit_except|allow|deny)$"]
   },
   "upstream": {
     "depends_on": ["configuration", "phases"],
-    "components": ["src/pool.rs:Generation", "src/resilience.rs", "src/dns.rs"],
-    "missing": "Equivalent group selection, affinity, retry and keepalive policy controls.",
+    "components": ["src/pool.rs:Generation", "src/resilience.rs", "src/dns.rs", "src/upstream_policy.rs:UpstreamPolicy"],
+    "missing": "Connect, read and write policy, shared buffering and complete origin lifecycle controls.",
     "tests": ["origin selection", "retry safety", "lease and DNS retirement"],
     "complexity": "high",
     "selectors": ["ngx_http_upstream", "(?:.*_next_upstream.*|.*_connect_timeout|.*_pass)$"]

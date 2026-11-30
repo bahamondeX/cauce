@@ -1,4 +1,5 @@
 //! Bounded, reload-stable HTTP admission and socket-peer concurrency.
+use crate::identity::Peer;
 use bytes::Bytes;
 use hyper::StatusCode;
 use serde::{Deserialize, Serialize};
@@ -57,7 +58,7 @@ impl Spec {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 enum Key {
-    Client(IpAddr),
+    Client(Peer),
     Route([u8; 64]),
 }
 
@@ -130,9 +131,9 @@ impl Zone {
         )
     }
 
-    pub fn admit(self: &Arc<Self>, ip: IpAddr, route: &str) -> Option<Admission> {
+    pub fn admit(self: &Arc<Self>, peer: Peer, route: &str) -> Option<Admission> {
         let key = match self.spec.key {
-            KeyMode::ClientIp => Key::Client(ip.to_canonical()),
+            KeyMode::ClientIp => Key::Client(peer.canonical()),
             KeyMode::Route => {
                 let mut key = [0; 64];
                 key[..route.len()].copy_from_slice(route.as_bytes());
@@ -192,21 +193,38 @@ pub(crate) enum RequestSlot {
 }
 
 pub(crate) struct ScopedSlot {
-    _global: OwnedSemaphorePermit,
+    global: Arc<OwnedSemaphorePermit>,
     _guard: Guard,
 }
 
 impl RequestSlot {
     pub fn new(global: OwnedSemaphorePermit, guard: Option<Guard>) -> Self {
+        Self::Global {
+            _slot: Arc::new(global),
+        }
+        .for_route(guard)
+    }
+
+    pub(crate) fn for_route(self, guard: Option<Guard>) -> Self {
         match guard {
             Some(guard) => Self::Scoped {
                 _slot: Arc::new(ScopedSlot {
-                    _global: global,
+                    global: match self {
+                        Self::Global { _slot } => _slot,
+                        Self::Scoped { _slot } => _slot.global.clone(),
+                    },
                     _guard: guard,
                 }),
             },
-            None => Self::Global {
-                _slot: Arc::new(global),
+            None => self,
+        }
+    }
+
+    pub(crate) fn global(&self) -> Self {
+        match self {
+            Self::Global { .. } => self.clone(),
+            Self::Scoped { _slot } => Self::Global {
+                _slot: _slot.global.clone(),
             },
         }
     }
@@ -214,12 +232,12 @@ impl RequestSlot {
 
 pub(crate) struct PeerGate {
     limit: usize,
-    active: Mutex<HashMap<IpAddr, usize>>,
+    active: Mutex<HashMap<Peer, usize>>,
 }
 
 pub(crate) struct PeerSlot {
     gate: Arc<PeerGate>,
-    ip: IpAddr,
+    peer: Peer,
 }
 
 impl PeerGate {
@@ -230,17 +248,30 @@ impl PeerGate {
         }
     }
 
+    #[cfg(any(test, feature = "quic"))]
     pub fn enter(self: &Arc<Self>, ip: IpAddr) -> Option<PeerSlot> {
-        let ip = ip.to_canonical();
+        self.enter_peer(Peer::Ip(ip))
+    }
+
+    pub fn enter_peer(self: &Arc<Self>, peer: Peer) -> Option<PeerSlot> {
+        self.enter_at_limit(peer, self.limit)
+    }
+
+    pub fn enter_with_limit(self: &Arc<Self>, ip: IpAddr, limit: usize) -> Option<PeerSlot> {
+        self.enter_at_limit(Peer::Ip(ip), limit)
+    }
+
+    fn enter_at_limit(self: &Arc<Self>, peer: Peer, limit: usize) -> Option<PeerSlot> {
+        let peer = peer.canonical();
         let mut active = self.active.lock().unwrap();
-        let count = active.entry(ip).or_default();
-        if *count == self.limit {
+        let count = active.entry(peer).or_default();
+        if *count >= limit {
             return None;
         }
         *count += 1;
         Some(PeerSlot {
             gate: self.clone(),
-            ip,
+            peer,
         })
     }
 }
@@ -248,10 +279,10 @@ impl PeerGate {
 impl Drop for PeerSlot {
     fn drop(&mut self) {
         let mut active = self.gate.active.lock().unwrap();
-        let count = active.get_mut(&self.ip).expect("live peer admission");
+        let count = active.get_mut(&self.peer).expect("live peer admission");
         *count -= 1;
         if *count == 0 {
-            active.remove(&self.ip);
+            active.remove(&self.peer);
         }
     }
 }
@@ -332,6 +363,39 @@ mod tests {
     }
 
     #[test]
+    fn static_route_and_literal_expression_do_not_allocate() {
+        let config: crate::config::Config =
+            toml::from_str(include_str!("../examples/cauce.toml")).unwrap();
+        let routes = crate::routing::Routes::compile(&config.routes).unwrap();
+        let host = config.routes[0].host.as_str();
+        let path = config.routes[0].path_prefix.as_str();
+        let literal = crate::expression::Program::default()
+            .compile("payload", crate::expression::Phase::Request)
+            .unwrap();
+        // Bytes promotes one uniquely owned allocation to shared storage on
+        // its first clone. Measure that cost separately from the hot path.
+        ALLOCATIONS.with(|count| count.set(Some((0, 0))));
+        drop(std::hint::black_box(literal.literal().unwrap().clone()));
+        let cold = ALLOCATIONS.with(|count| count.replace(None).unwrap());
+        let mut regex = crate::pcre::Budget::default();
+        ALLOCATIONS.with(|count| count.set(Some((0, 0))));
+        for _ in 0..1_000 {
+            let selected = routes
+                .select(&config.routes, host, path, &mut regex)
+                .unwrap()
+                .expect("configured route");
+            assert!(std::hint::black_box(selected.captures).is_none());
+            assert_eq!(
+                std::hint::black_box(literal.literal().unwrap().clone()),
+                "payload"
+            );
+        }
+        let (calls, bytes) = ALLOCATIONS.with(|count| count.replace(None).unwrap());
+        assert_eq!((calls, bytes), (0, 0));
+        println!("static_selection_and_literal iterations=1000 allocations={calls} allocated_bytes={bytes} first_clone_allocations={} first_clone_bytes={}", cold.0, cold.1);
+    }
+
+    #[test]
     fn burst_delay_and_live_entry_budget_fail_closed() {
         let zone = Arc::new(Zone::new(Spec {
             key: KeyMode::ClientIp,
@@ -343,8 +407,8 @@ mod tests {
             reject_status: 429,
             error_body: None,
         }));
-        let key = Key::Client("192.0.2.1".parse().unwrap());
-        let other = Key::Client("192.0.2.2".parse().unwrap());
+        let key = Key::Client(Peer::Ip("192.0.2.1".parse().unwrap()));
+        let other = Key::Client(Peer::Ip("192.0.2.2".parse().unwrap()));
         let first = zone.admit_at(key, 0).unwrap();
         let second = zone.admit_at(key, 0).unwrap();
         assert_eq!(first.delay, Duration::ZERO);

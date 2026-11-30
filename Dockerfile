@@ -13,7 +13,8 @@ RUN case "$TARGETARCH" in \
       esac && rm -rf /var/lib/apt/lists/*; fi \
     && rustup target add "$cauce_target"
 WORKDIR /src
-COPY Cargo.toml Cargo.lock ./
+COPY Cargo.toml Cargo.lock build.rs ./
+COPY native ./native
 COPY src ./src
 COPY schemas ./schemas
 COPY examples/cauce.toml examples/cauce.yaml ./examples/
@@ -26,6 +27,8 @@ RUN --mount=type=cache,id=cauce-registry,target=/usr/local/cargo/registry,sharin
     esac \
     && if [ "$TARGETARCH" = "$BUILDARCH" ]; then \
       unset CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_LINKER CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_LINKER; fi \
+    && if [ "$TARGETARCH" != "$BUILDARCH" ]; then \
+      case "$TARGETARCH" in amd64) export CC=x86_64-linux-gnu-gcc ;; arm64) export CC=aarch64-linux-gnu-gcc ;; esac; fi \
     && cargo clean --release --target "$cauce_target" -p cauce \
     && cargo build --release --locked --no-default-features --features "$CAUCE_PROFILE" --target "$cauce_target" \
     && cp "/src/target/$cauce_target/release/cauce" /usr/local/bin/cauce-built \

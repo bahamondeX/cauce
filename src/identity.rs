@@ -3,9 +3,40 @@ use hyper::header::{HeaderMap, HeaderValue, CONNECTION};
 use ipnet::IpNet;
 use serde::{Deserialize, Serialize};
 use std::{
-    fmt::Write,
+    fmt::{self, Write},
     net::{IpAddr, SocketAddr},
 };
+
+#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
+pub(crate) enum Peer {
+    Ip(IpAddr),
+    Unix,
+}
+
+impl Peer {
+    pub(crate) fn canonical(self) -> Self {
+        match self {
+            Self::Ip(ip) => Self::Ip(ip.to_canonical()),
+            Self::Unix => Self::Unix,
+        }
+    }
+
+    pub(crate) fn ip(self) -> Option<IpAddr> {
+        match self {
+            Self::Ip(ip) => Some(ip),
+            Self::Unix => None,
+        }
+    }
+}
+
+impl fmt::Display for Peer {
+    fn fmt(&self, output: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Ip(ip) => ip.fmt(output),
+            Self::Unix => output.write_str("unix:"),
+        }
+    }
+}
 
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(try_from = "Vec<String>", into = "Vec<String>")]
@@ -71,6 +102,7 @@ pub(crate) struct Policy {
     forwarding: Forwarding,
 }
 
+#[derive(Clone)]
 pub(crate) struct Identity {
     pub client: IpAddr,
     pub forwarded: Option<HeaderValue>,

@@ -1,4 +1,5 @@
 //! Static files opened beneath a configured directory descriptor.
+pub(crate) mod autoindex;
 mod fs_path;
 mod ranges;
 use self::{
@@ -9,6 +10,9 @@ use crate::{
     body::{self, BoxError, ProxyBody},
     compression::{self, Coding},
     config::{PathMatch, Route},
+    content::Outcome,
+    execution::{Destination, Transition},
+    expression::{Evaluation, Expression, Phase, Program},
 };
 use anyhow::{ensure, Context, Result};
 use bytes::Bytes;
@@ -54,6 +58,15 @@ struct Spec {
     expires_seconds: Option<u32>,
     max_open: usize,
     try_files: Vec<String>,
+    try_files_terminal: Option<Terminal>,
+    index_reselect: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Deserialize, Serialize)]
+#[serde(untagged)]
+enum Terminal {
+    Destination(Destination),
+    Status(u16),
 }
 impl Default for Spec {
     fn default() -> Self {
@@ -72,6 +85,8 @@ impl Default for Spec {
             expires_seconds: None,
             max_open: 32,
             try_files: vec![],
+            try_files_terminal: None,
+            index_reselect: false,
         }
     }
 }
@@ -83,6 +98,10 @@ pub(crate) struct Policy {
     root: Arc<File>,
     gate: Arc<Semaphore>,
     cache_control: Option<HeaderValue>,
+    candidates: Arc<[Option<Expression>]>,
+    index: Option<Arc<[Expression]>>,
+    random_index: bool,
+    autoindex: autoindex::Settings,
 }
 impl PartialEq for Policy {
     fn eq(&self, other: &Self) -> bool {
@@ -117,8 +136,27 @@ impl TryFrom<Spec> for Policy {
                 && spec.try_files.len() <= 8,
             "invalid static bounds or filenames"
         );
-        ensure!(spec.try_files.iter().all(|item| matches!(item.as_str(), "$uri" | "$uri/") || safe_part(item.as_bytes())),
-            "static try_files supports $uri, $uri/ and safe relative filenames");
+        ensure!(
+            spec.try_files.iter().all(|item| {
+                !item.is_empty()
+                    && item.len() <= 4096
+                    && (item.contains('$') || item.starts_with('/') || safe_part(item.as_bytes()))
+            }) && spec.try_files_terminal.as_ref().is_none_or(|terminal| {
+                !spec.try_files.is_empty()
+                    && match terminal {
+                        Terminal::Status(status) => (300..=599).contains(status),
+                        Terminal::Destination(_) => true,
+                    }
+            }),
+            "invalid static try_files candidate or terminal"
+        );
+        ensure!(
+            !spec.index_reselect
+                || spec.index.iter().all(|item| item
+                    .bytes()
+                    .all(|byte| { byte.is_ascii_alphanumeric() || b"._~-".contains(&byte) })),
+            "index reselection requires URI-safe filenames"
+        );
         let cache_control = spec
             .cache_control
             .as_deref()
@@ -141,10 +179,61 @@ impl TryFrom<Spec> for Policy {
             root: Arc::new(root),
             gate,
             cache_control,
+            candidates: Arc::default(),
+            index: None,
+            random_index: false,
+            autoindex: autoindex::Settings::default(),
         })
     }
 }
 impl Policy {
+    pub(crate) fn compile_expressions(
+        &mut self,
+        program: &Program,
+        scope: &crate::config_compiler::HttpPolicy,
+    ) -> Result<()> {
+        self.index = scope
+            .index
+            .as_ref()
+            .map(|index| {
+                index
+                    .iter()
+                    .map(|item| program.compile(item, Phase::PostAccess))
+                    .collect::<Result<Vec<_>>>()
+                    .map(Arc::from)
+            })
+            .transpose()?;
+        self.random_index = scope.random_index.unwrap_or(false);
+        self.autoindex = scope.autoindex.unwrap_or_default();
+        self.candidates = self
+            .spec
+            .try_files
+            .iter()
+            .map(|item| {
+                (item.contains('$') && !matches!(item.as_str(), "$uri" | "$uri/"))
+                    .then(|| program.compile(item, Phase::PostAccess))
+                    .transpose()
+            })
+            .collect::<Result<Vec<_>>>()?
+            .into();
+        Ok(())
+    }
+
+    pub(crate) fn needs_evaluation(&self) -> bool {
+        self.candidates
+            .iter()
+            .flatten()
+            .chain(self.index.iter().flat_map(|index| index.iter()))
+            .any(|expression| expression.literal().is_none())
+    }
+
+    pub(crate) fn named_terminal(&self) -> Option<&str> {
+        match self.spec.try_files_terminal.as_ref()? {
+            Terminal::Destination(destination) => destination.named(),
+            Terminal::Status(_) => None,
+        }
+    }
+
     pub fn validate(&self, route: &Route) -> Result<()> {
         ensure!(
             self.spec.alias.is_none()
@@ -163,13 +252,25 @@ impl Policy {
         request: &Request<B>,
         route: &Route,
         compression: Option<(&compression::Policy, compression::Choice)>,
-    ) -> Response<ProxyBody> {
-        if !matches!(*request.method(), Method::GET | Method::HEAD) {
-            return Response::builder()
-                .status(405)
-                .header(ALLOW, "GET, HEAD")
-                .body(body::full(""))
-                .unwrap();
+        mut evaluation: Option<&mut Evaluation<'_>>,
+    ) -> Outcome {
+        let serves_files = matches!(*request.method(), Method::GET | Method::HEAD);
+        let method_error = || {
+            Outcome::Response(
+                Response::builder()
+                    .status(405)
+                    .header(ALLOW, "GET, HEAD")
+                    .body(body::full(""))
+                    .unwrap(),
+            )
+        };
+        let can_index = serves_files || request.method() == Method::POST;
+        if !serves_files
+            && self.spec.try_files_terminal.is_none()
+            && !self.spec.index_reselect
+            && !(can_index && (self.index.is_some() || self.random_index))
+        {
+            return method_error();
         }
         let head = request.method() == Method::HEAD;
         let path = if self.spec.alias.is_some() {
@@ -184,12 +285,12 @@ impl Policy {
         let Some(parts) =
             decode_path(path).filter(|parts| parts.iter().all(|name| self.permitted(name)))
         else {
-            return empty(StatusCode::NOT_FOUND);
+            return Outcome::Response(empty(StatusCode::NOT_FOUND));
         };
         // The blocking operation owns the permit even if the awaiting request
         // is cancelled. A streaming body retains it until the file is closed.
         let Ok(permit) = self.gate.clone().try_acquire_owned() else {
-            return empty(StatusCode::SERVICE_UNAVAILABLE);
+            return Outcome::Response(empty(StatusCode::SERVICE_UNAVAILABLE));
         };
         let trailing_slash = request.uri().path().ends_with('/');
         let encoding = compression
@@ -208,9 +309,69 @@ impl Policy {
                     })
             });
         let policy = self.clone();
+        let candidates = if self.candidates.iter().any(Option::is_some) {
+            let evaluated: Result<Vec<_>, ()> = self
+                .candidates
+                .iter()
+                .map(|entry| {
+                    entry
+                        .as_ref()
+                        .map(|expression| match expression.literal() {
+                            Some(value) => Ok(value.clone()),
+                            None => expression.evaluate(
+                                evaluation
+                                    .as_deref_mut()
+                                    .expect("try_files expression context"),
+                            ),
+                        })
+                        .transpose()
+                })
+                .collect();
+            match evaluated {
+                Ok(candidates) => candidates,
+                Err(()) => return Outcome::Response(empty(StatusCode::BAD_REQUEST)),
+            }
+        } else {
+            Vec::new()
+        };
+        let index = if can_index && trailing_slash {
+            match self
+                .index
+                .as_ref()
+                .map(|index| {
+                    index
+                        .iter()
+                        .map(|item| match item.literal() {
+                            Some(value) => Ok(value.clone()),
+                            None => item.evaluate(
+                                evaluation.as_deref_mut().expect("index expression context"),
+                            ),
+                        })
+                        .collect::<Result<Vec<_>, ()>>()
+                })
+                .transpose()
+            {
+                Ok(index) => index,
+                Err(()) => return Outcome::Response(empty(StatusCode::BAD_REQUEST)),
+            }
+        } else {
+            None
+        };
+        let alias = (self.spec.alias.is_some() && !self.spec.try_files.is_empty())
+            .then(|| route.path_prefix.clone());
+        let listing = (self.autoindex.enabled == Some(true) && trailing_slash && serves_files)
+            .then(|| autoindex::Input::new(request.uri(), head));
+        let select_random = can_index && self.random_index;
         let found = tokio::task::spawn_blocking(move || {
             policy
-                .lookup(parts, trailing_slash, encoding)
+                .lookup(
+                    parts,
+                    trailing_slash,
+                    encoding,
+                    &candidates,
+                    alias.as_deref(),
+                    (index.as_deref(), listing.as_ref(), select_random),
+                )
                 .map(|file| (file, permit))
         })
         .await;
@@ -222,12 +383,40 @@ impl Policy {
                     Some(libc::ENOSPC | libc::EMFILE | libc::ENFILE)
                 ) =>
             {
-                return empty(StatusCode::SERVICE_UNAVAILABLE)
+                return Outcome::Response(empty(StatusCode::SERVICE_UNAVAILABLE))
             }
-            Ok(Err(_)) => return empty(StatusCode::NOT_FOUND),
-            Err(_) => return empty(StatusCode::INTERNAL_SERVER_ERROR),
+            Ok(Err(error))
+                if error.kind() == io::ErrorKind::InvalidInput
+                    && self.autoindex.enabled == Some(true) =>
+            {
+                return Outcome::Response(empty(StatusCode::BAD_REQUEST))
+            }
+            Ok(Err(error))
+                if error.kind() == io::ErrorKind::PermissionDenied
+                    && (self.index.is_some()
+                        || self.random_index
+                        || self.autoindex.enabled.is_some()) =>
+            {
+                return Outcome::Response(empty(StatusCode::FORBIDDEN))
+            }
+            Ok(Err(_)) => return Outcome::Response(empty(StatusCode::NOT_FOUND)),
+            Err(_) => return Outcome::Response(empty(StatusCode::INTERNAL_SERVER_ERROR)),
         };
-        match found {
+        if !serves_files && !matches!(found, Found::NoCandidate | Found::Index(_)) {
+            return method_error();
+        }
+        Outcome::Response(match found {
+            Found::NoCandidate => {
+                return match &self.spec.try_files_terminal {
+                    Some(Terminal::Destination(destination)) => {
+                        Outcome::Navigate(Transition::TryFiles, destination.clone())
+                    }
+                    Some(Terminal::Status(status)) => Outcome::Response(empty(
+                        StatusCode::from_u16(*status).expect("validated status"),
+                    )),
+                    None => Outcome::Response(empty(StatusCode::NOT_FOUND)),
+                };
+            }
             Found::Directory => {
                 let uri = request.uri();
                 let mut location = format!("{}/", uri.path());
@@ -246,23 +435,49 @@ impl Policy {
                 .header(CONTENT_LENGTH, data.len())
                 .body(body::full(if head { String::new() } else { data }))
                 .unwrap(),
+            Found::Autoindex(listing) => {
+                let mut response = Response::builder().header(CONTENT_TYPE, listing.media_type);
+                if !head {
+                    response = response.header(CONTENT_LENGTH, listing.data.len());
+                }
+                response.body(body::full(listing.data)).unwrap()
+            }
+            Found::Index(index) => {
+                let source = if index.starts_with('/') {
+                    index
+                } else {
+                    format!("{}{index}", request.uri().path())
+                };
+                return match Destination::path(source.as_bytes(), request.uri().query()) {
+                    Ok(destination) => Outcome::Navigate(Transition::Index, destination),
+                    Err(_) => Outcome::Response(empty(StatusCode::BAD_REQUEST)),
+                };
+            }
             Found::File {
                 file,
                 name,
                 metadata,
                 variant,
             } => {
+                let fallback = route
+                    .http_policy
+                    .default_type
+                    .as_ref()
+                    .and_then(crate::config_compiler::DefaultType::value)
+                    .and_then(|value| value.to_str().ok())
+                    .unwrap_or("application/octet-stream");
+                let mime = mime(&name, fallback);
                 let mut selected = (file, metadata, None);
                 if let (Some((compressed, coding)), Some((policy, choice))) = (variant, compression)
                 {
-                    if policy.precompressed(choice, selected.1.len(), mime(&name)) == Some(coding) {
+                    if policy.precompressed(choice, selected.1.len(), mime) == Some(coding) {
                         if let Ok(stat) = compressed.metadata() {
                             selected = (compressed, stat, Some(coding));
                         }
                     }
                 }
                 let mut response =
-                    self.file_response(request, selected.0, &name, selected.1, permit);
+                    self.file_response(request, selected.0, mime, selected.1, permit);
                 if compression.is_some() {
                     compression::vary(response.headers_mut());
                 }
@@ -274,7 +489,7 @@ impl Policy {
                 }
                 response
             }
-        }
+        })
     }
     fn permitted(&self, name: &[u8]) -> bool {
         safe_part(name)
@@ -289,22 +504,66 @@ impl Policy {
         parts: Vec<Vec<u8>>,
         slash: bool,
         encoding: Option<Coding>,
+        candidates: &[Option<Bytes>],
+        alias: Option<&str>,
+        (indices, listing, random_index): (Option<&[Bytes]>, Option<&autoindex::Input>, bool),
     ) -> io::Result<Found> {
+        if slash && !random_index && self.spec.try_files.is_empty() {
+            if let Some(path) = indices
+                .and_then(|items| items.first())
+                .and_then(|name| absolute_index(name))
+            {
+                return Ok(Found::Index(path?));
+            }
+        }
         let original = || open_parts(&self.root, &parts);
         let file = if self.spec.try_files.is_empty() {
             original()?
         } else {
-            self.spec
+            let found = self
+                .spec
                 .try_files
                 .iter()
-                .find_map(|candidate| {
-                    let item = match candidate.as_str() {
+                .enumerate()
+                .find_map(|(i, candidate)| {
+                    let evaluated = candidates.get(i).and_then(Option::as_ref);
+                    let candidate = match evaluated {
+                        Some(value) => std::str::from_utf8(value).ok()?,
+                        None => candidate.as_str(),
+                    };
+                    let item = match candidate {
                         "$uri" => original()
                             .ok()
                             .filter(|(file, _)| file.metadata().is_ok_and(|m| m.is_file())),
                         "$uri/" => original()
                             .ok()
                             .filter(|(file, _)| file.metadata().is_ok_and(|m| m.is_dir())),
+                        path if path.starts_with('/')
+                            && !path.contains('?')
+                            && crate::proxy::normal_path(path) =>
+                        {
+                            let directory = path.ends_with('/');
+                            let relative = match alias {
+                                Some(prefix) if prefix.ends_with('/') => {
+                                    path.strip_prefix(prefix)?
+                                }
+                                Some(prefix) => path
+                                    .strip_prefix(prefix)
+                                    .filter(|rest| rest.is_empty() || rest.starts_with('/'))?,
+                                None => path,
+                            };
+                            let parts = decode_path(relative)
+                                .filter(|parts| parts.iter().all(|name| self.permitted(name)))?;
+                            open_parts(&self.root, &parts).ok().filter(|(file, _)| {
+                                file.metadata().is_ok_and(|metadata| {
+                                    if directory {
+                                        metadata.is_dir()
+                                    } else {
+                                        metadata.is_file()
+                                    }
+                                })
+                            })
+                        }
                         name if self.permitted(name.as_bytes()) => {
                             open_child(&self.root, name.as_bytes(), false)
                                 .ok()
@@ -314,8 +573,11 @@ impl Policy {
                         _ => None,
                     };
                     item
-                })
-                .ok_or_else(not_found)?
+                });
+            let Some(found) = found else {
+                return Ok(Found::NoCandidate);
+            };
+            found
         };
         let metadata = file.0.metadata()?;
         if metadata.is_file() && (!slash || !self.spec.try_files.is_empty()) {
@@ -341,35 +603,111 @@ impl Policy {
         if !slash {
             return Ok(Found::Directory);
         }
-        for index in self
-            .spec
-            .index
-            .iter()
-            .filter(|index| self.permitted(index.as_bytes()))
-        {
-            if let Ok(child) = open_child(&file.0, index.as_bytes(), false) {
-                let metadata = child.metadata()?;
-                if metadata.is_file() {
-                    let variant = encoding.and_then(|coding| {
-                        let candidate =
-                            open_child(&file.0, &variant_name(index.as_bytes(), coding), false)
-                                .ok()?;
-                        valid_variant(candidate, &metadata, coding)
-                    });
-                    return Ok(Found::File {
-                        file: child,
-                        name: index.as_bytes().to_vec(),
-                        metadata,
-                        variant,
-                    });
+        let select_compat = self.spec.try_files.is_empty();
+        if select_compat && random_index {
+            if let Some(name) = self.random_file(&file.0)? {
+                return Ok(Found::Index(name));
+            }
+        }
+        if let Some(indices) = indices.filter(|_| select_compat) {
+            for candidate in indices {
+                if let Some(path) = absolute_index(candidate) {
+                    return Ok(Found::Index(path?));
+                }
+                let parts: Vec<_> = candidate
+                    .split(|b| *b == b'/')
+                    .map(<[u8]>::to_vec)
+                    .collect();
+                if parts.len() <= 32 && parts.iter().all(|part| self.permitted(part)) {
+                    match open_parts(&file.0, &parts) {
+                        Ok((child, _)) if child.metadata()?.is_file() => {
+                            return Ok(Found::Index(index_uri(candidate)));
+                        }
+                        Err(error)
+                            if error.raw_os_error() == Some(libc::ELOOP)
+                                || error.kind() == io::ErrorKind::PermissionDenied =>
+                        {
+                            return Err(io::Error::from(io::ErrorKind::PermissionDenied));
+                        }
+                        _ => {}
+                    }
                 }
             }
+        } else {
+            for index in self
+                .spec
+                .index
+                .iter()
+                .filter(|index| self.permitted(index.as_bytes()))
+            {
+                if let Ok(child) = open_child(&file.0, index.as_bytes(), false) {
+                    let metadata = child.metadata()?;
+                    if metadata.is_file() {
+                        if self.spec.index_reselect && self.spec.try_files.is_empty() {
+                            return Ok(Found::Index(index.to_owned()));
+                        }
+                        let variant = encoding.and_then(|coding| {
+                            let candidate =
+                                open_child(&file.0, &variant_name(index.as_bytes(), coding), false)
+                                    .ok()?;
+                            valid_variant(candidate, &metadata, coding)
+                        });
+                        return Ok(Found::File {
+                            file: child,
+                            name: index.as_bytes().to_vec(),
+                            metadata,
+                            variant,
+                        });
+                    }
+                }
+            }
+        }
+        if let Some(input) = listing {
+            return Ok(Found::Autoindex(autoindex::render(self, &file.0, input)?));
         }
         if self.spec.listing {
             return Ok(Found::Listing(self.list(&file.0)?));
         }
+        if select_compat && (indices.is_some() || random_index || self.autoindex.enabled.is_some())
+        {
+            return Err(io::Error::from(io::ErrorKind::PermissionDenied));
+        }
         Err(not_found())
     }
+
+    fn random_file(&self, file: &File) -> io::Result<Option<String>> {
+        use ring::rand::{SecureRandom, SystemRandom};
+
+        let dir = Directory::open(file)?;
+        let mut candidates = Vec::new();
+        for i in 0..=4096 {
+            let Some(name) = dir.next() else { break };
+            if i == 4096 {
+                return Err(io::Error::from(io::ErrorKind::PermissionDenied));
+            }
+            if name.first() == Some(&b'.') || !self.permitted(&name) {
+                continue;
+            }
+            if open_child(file, &name, false)
+                .is_ok_and(|file| file.metadata().is_ok_and(|m| m.is_file()))
+            {
+                candidates.push(name);
+                if candidates.len() > MAX_LIST_ENTRIES {
+                    return Err(io::Error::from(io::ErrorKind::PermissionDenied));
+                }
+            }
+        }
+        if candidates.is_empty() {
+            return Ok(None);
+        }
+        let mut randomness = [0u8; 8];
+        SystemRandom::new()
+            .fill(&mut randomness)
+            .map_err(|_| io::Error::other("random index entropy unavailable"))?;
+        let index = (u64::from_ne_bytes(randomness) % candidates.len() as u64) as usize;
+        Ok(Some(index_uri(&candidates[index])))
+    }
+
     fn list(&self, file: &File) -> io::Result<String> {
         let dir = Directory::open(file)?;
         let mut entries = Vec::new();
@@ -434,7 +772,7 @@ impl Policy {
         &self,
         request: &Request<B>,
         file: File,
-        name: &[u8],
+        mime: &str,
         m: Metadata,
         permit: OwnedSemaphorePermit,
     ) -> Response<ProxyBody> {
@@ -476,7 +814,6 @@ impl Policy {
         if let Some(status) = precondition(headers, etag.as_deref(), modified) {
             return response.status(status).body(body::full("")).unwrap();
         }
-        let mime = mime(name);
         if request.method() == Method::HEAD {
             return response
                 .header(CONTENT_TYPE, mime)
@@ -560,6 +897,8 @@ impl Policy {
 }
 
 enum Found {
+    NoCandidate,
+    Index(String),
     File {
         file: File,
         name: Vec<u8>,
@@ -568,7 +907,47 @@ enum Found {
     },
     Directory,
     Listing(String),
+    Autoindex(autoindex::Listing),
 }
+pub(crate) fn validate_index(index: &[String]) -> Result<()> {
+    ensure!(
+        (1..=16).contains(&index.len())
+            && index.iter().all(|entry| {
+                (1..=4096).contains(&entry.len())
+                    && !entry.bytes().any(|b| b.is_ascii_control())
+                    && (entry.contains('$')
+                        || match absolute_index(entry.as_bytes()) {
+                            Some(result) => result.is_ok(),
+                            None => entry.as_bytes().split(|b| *b == b'/').all(safe_part),
+                        })
+            }),
+        "invalid bounded index candidates"
+    );
+    Ok(())
+}
+
+fn absolute_index(bytes: &[u8]) -> Option<io::Result<String>> {
+    bytes.starts_with(b"/").then(|| {
+        let parsed = Destination::path(bytes, None).map_err(|_| not_found())?;
+        match parsed {
+            Destination::Path(path) if path.query().is_none() => Ok(path.to_string()),
+            _ => Err(not_found()),
+        }
+    })
+}
+
+fn index_uri(path: &[u8]) -> String {
+    let mut uri = String::new();
+    for &byte in path {
+        if byte.is_ascii_alphanumeric() || b"-_.~/".contains(&byte) {
+            uri.push(char::from(byte));
+        } else {
+            let _ = write!(uri, "%{byte:02X}");
+        }
+    }
+    uri
+}
+
 fn variant_name(name: &[u8], coding: Coding) -> Vec<u8> {
     [name, coding.suffix().as_bytes()].concat()
 }
@@ -773,13 +1152,13 @@ fn file_body(file: File, segments: VecDeque<Segment>, permit: OwnedSemaphorePerm
     .boxed_unsync()
 }
 
-fn mime(name: &[u8]) -> &'static str {
+fn mime<'a>(name: &[u8], fallback: &'a str) -> &'a str {
     let Some((_, ext)) = name
         .iter()
         .rposition(|&b| b == b'.')
         .map(|index| name.split_at(index + 1))
     else {
-        return "application/octet-stream";
+        return fallback;
     };
     const TYPES: &[(&[u8], &str)] = &[
         (b"html", "text/html"),
@@ -807,5 +1186,5 @@ fn mime(name: &[u8]) -> &'static str {
     TYPES
         .iter()
         .find(|(key, _)| ext.eq_ignore_ascii_case(key))
-        .map_or("application/octet-stream", |(_, value)| value)
+        .map_or(fallback, |(_, value)| value)
 }

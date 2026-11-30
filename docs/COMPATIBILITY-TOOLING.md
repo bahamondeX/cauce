@@ -34,25 +34,27 @@ Fixture results qualify only the assertions and configuration interactions
 they exercise. The registry requires separate evidence for full arguments,
 contexts, defaults, inheritance, failures and interaction coverage.
 
-The machine-readable assessment distinguishes unmapped, mapped but
-unimplemented, partial, implemented but unverified, verified equivalent
-and platform or build scope. Milestone 11 requires a registration-specific
-manifest. The verification report binds the pinned source, both binaries,
-the Cauce revision, and the committed harness and fixture. The audit
-recomputes normalized comparisons from the raw responses and verifies
-every required configuration, behavior and lifecycle case.
+The source inventory, parser and merge review, implementation mapping and live qualification are independent. `report` reports per-module and per-family progress. `manifest` combines the source-derived fields with the reviewed test contract where available. The registration runner builds the exact source under test and retains both artifact manifests and raw observations.
 
 ```sh
 registration=oss/src/http/ngx_http_core_module.c/ngx_http_core_module/internal/29
-python3 -IB "$PWD/scripts/nginx-compatibility.py" manifest "$registration"
-python3 -IB "$PWD/scripts/nginx-compatibility.py" test \
+"$CAUCE_PYTHON" -IB "$PWD/scripts/nginx-compatibility.py" manifest "$registration"
+"$CAUCE_PYTHON" -IB "$PWD/scripts/nginx-compatibility.py" qualify \
   --registration "$registration" --source "$(git rev-parse HEAD)" \
-  --nginx "$PWD/work/nginx/objs/nginx" --cauce "$PWD/target/debug/cauce"
+  --cargo "$CAUCE_TOOLCHAIN/bin/cargo" --rustc "$CAUCE_TOOLCHAIN/bin/rustc" \
+  --cargo-home "$PWD/work/cargo-cache" --profile full \
+  --tarball "$PWD/work/program/nginx-1.30.8.tar.gz" --work "$PWD/work/compatibility"
 ```
 
-Use the full Git hash of the runtime used to build `--cauce`. The
-current HEAD is the expected source only when the selected executable
-was built from it.
+Choose the absolute path of the repository-local Python interpreter for `CAUCE_PYTHON`. The build requires cached locked dependencies and runs from a clean repository root. When the platform requires it, supply a PCRE2 prefix with `--pcre-prefix`. Each report applies to the recorded source and executable identities. [Qualification and normalization](COMPATIBILITY-PROOF-INTEGRITY.md).
+
+The generated scalar matrices can be exercised against the reference parser. The command emits the exact fixture, parser verdict and status for each sample.
+
+```sh
+"$CAUCE_PYTHON" -IB "$PWD/scripts/nginx-semantic-contracts.py" \
+  --check --tarball "$PWD/work/program/nginx-1.30.8.tar.gz" \
+  --probe-nginx "$CAUCE_PINNED_NGINX" --work "$PWD/work/compatibility-parsers"
+```
 
 Migration and JSON Schema fixtures use a repository-local lock. From the
 Cauce root, select an installed Python 3.11–3.14 interpreter explicitly.

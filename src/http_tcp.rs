@@ -2,6 +2,7 @@
 use crate::{
     config::{Config, Http2Config, InboundTls, Limits},
     diagnostics,
+    identity::Peer,
     proxy::{self, State},
     transport, ClientIo,
 };
@@ -11,12 +12,12 @@ use hyper_util::{rt::TokioIo, server::conn::auto};
 use serde::{Deserialize, Serialize};
 use std::{
     convert::Infallible,
-    net::{IpAddr, SocketAddr},
+    net::SocketAddr,
     sync::{atomic::Ordering, Arc, RwLock},
     time::Duration,
 };
 use tokio::{
-    net::{TcpListener, TcpStream},
+    net::{TcpListener, TcpStream, UnixStream},
     sync::{watch, OwnedSemaphorePermit},
     task::JoinSet,
 };
@@ -68,12 +69,43 @@ impl Runtime {
         server_tls: Option<TlsAcceptor>,
         shutdown_rx: &watch::Receiver<bool>,
     ) {
+        self.accept_io(
+            tasks,
+            socket,
+            Peer::Ip(peer.ip()),
+            Some(peer.port()),
+            server_tls,
+            shutdown_rx,
+            |socket| socket.set_nodelay(true),
+        );
+    }
+
+    pub(crate) fn accept_unix(
+        &self,
+        tasks: &mut JoinSet<()>,
+        socket: UnixStream,
+        shutdown: &watch::Receiver<bool>,
+    ) {
+        self.accept_io(tasks, socket, Peer::Unix, None, None, shutdown, |_| Ok(()));
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn accept_io<I: ClientIo + 'static>(
+        &self,
+        tasks: &mut JoinSet<()>,
+        socket: I,
+        peer: Peer,
+        port: Option<u16>,
+        server_tls: Option<TlsAcceptor>,
+        shutdown_rx: &watch::Receiver<bool>,
+        configure: impl FnOnce(&I) -> std::io::Result<()>,
+    ) {
         let state = &self.state;
         let clients = &state.clients;
         let downstream = diagnostics::downstream_id();
         diagnostics::emit("downstream_accept", || {
             serde_json::json!({
-                "connection": downstream, "peer_port": peer.port(), "tasks": tasks.len(),
+                "connection": downstream, "peer_port": port, "tasks": tasks.len(),
                 "client_permits_available": clients.available_permits(),
             })
         });
@@ -111,7 +143,7 @@ impl Runtime {
             }
         };
         let peer_slot = if let Some(gate) = &state.peers {
-            let Some(slot) = gate.enter(peer.ip()) else {
+            let Some(slot) = gate.enter_peer(peer) else {
                 state
                     .logger
                     .metrics
@@ -123,7 +155,7 @@ impl Runtime {
         } else {
             None
         };
-        if socket.set_nodelay(true).is_err() {
+        if configure(&socket).is_err() {
             return;
         }
         let state = state.clone();
@@ -174,7 +206,7 @@ impl Runtime {
                 ))
             };
             let client = Client {
-                peer: peer.ip(),
+                peer,
                 state,
                 slot: session_slot,
                 secure,
@@ -193,7 +225,7 @@ impl Runtime {
 }
 
 struct Client {
-    peer: IpAddr,
+    peer: Peer,
     state: Arc<State>,
     slot: Arc<OwnedSemaphorePermit>,
     secure: bool,
@@ -222,7 +254,9 @@ impl Client {
             mut shutdown,
         } = self;
         let metrics = state.logger.metrics.clone();
-        let forwarded_for = hyper::header::HeaderValue::from_str(&peer.to_string()).unwrap();
+        let forwarded_for = peer
+            .ip()
+            .map(|ip| HeaderValue::from_str(&ip.to_string()).unwrap());
         let service = service_fn(move |req| {
             let response = proxy::handle(
                 req,

@@ -35,6 +35,17 @@ linked = sorted(
      for node in metadata["resolve"]["nodes"]),
     key=lambda item: item["ref"],
 )
+native_origin = (ROOT / "native/pcre2/ORIGIN").read_text().splitlines()
+native_reference = "pkg:generic/pcre2@10.49"
+native = {"type": "library", "name": "PCRE2", "version": "10.49", "bom-ref": native_reference,
+          "purl": native_reference, "licenses": [{"expression": "BSD-3-Clause WITH PCRE2-exception"}],
+          "hashes": [{"alg": "SHA-256", "content": native_origin[2].split()[-1]}],
+          "externalReferences": [{"type": "distribution", "url": native_origin[1]}],
+          "properties": [{"name": "cauce:native:mode", "value": "Bundled 8-bit interpreter, JIT disabled"}]}
+for item in linked:
+    if item["ref"] == reference(packages[root]):
+        item["dependsOn"] = sorted([*item["dependsOn"], native_reference])
+linked.append({"ref": native_reference, "dependsOn": []})
 print(json.dumps({
     "$schema": "http://cyclonedx.org/schema/bom-1.6.schema.json",
     "bomFormat": "CycloneDX", "specVersion": "1.6", "version": 1,
@@ -43,6 +54,6 @@ print(json.dumps({
         "properties": [{"name": "cauce:cargo-lock:sha256", "value": hashlib.sha256(lock).hexdigest()},
                        {"name": "cauce:scope", "value": "Default Cargo resolution with dev and target-specific dependencies"}],
     },
-    "components": sorted((component(p) for id, p in packages.items() if id != root), key=lambda p: p["bom-ref"]),
+    "components": sorted([native, *(component(p) for id, p in packages.items() if id != root)], key=lambda p: p["bom-ref"]),
     "dependencies": linked,
 }, indent=2))

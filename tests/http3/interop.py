@@ -215,6 +215,28 @@ ttl = "30s"
             _, second = await h3.response(h3.request("/proxy/cache"))
             self.assertEqual((first, second), (b"origin 1", b"origin 1"))
 
+    async def test_compiled_trailers_follow_a_local_http3_body(self):
+        self.launch(stream="""
+[[routes]]
+id = "trailers"
+host = "route.test"
+path_prefix = "/trailers"
+[routes.content]
+type = "direct"
+status = 200
+body = "payload"
+[[routes.http_policy.response_trailers]]
+name = "x-final"
+value_expression = "$uri"
+""")
+        async with client(self.quic, self.named[1]) as h3:
+            stream = h3.request("/trailers")
+            initial = await h3.event(stream)
+            self.assertEqual(dict(initial.headers)[b":status"], b"200")
+            self.assertNotIn(b"x-final", dict(initial.headers))
+            fields, body = await h3.response(stream)
+            self.assertEqual((fields[b"x-final"], body), (b"/trailers", b"payload"))
+
     async def test_cancellation_releases_stalled_origin(self):
         self.launch()
         async with client(self.quic, self.named[1]) as h3:

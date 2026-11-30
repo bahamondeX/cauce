@@ -1,6 +1,7 @@
 //! Immutable group members and independent selection cursors.
 use crate::{
     config::{Balance, Route},
+    identity::Peer,
     pool::Endpoint,
 };
 use std::{
@@ -111,17 +112,17 @@ impl Group {
     pub fn select(
         &self,
         kind: Balance,
-        client: IpAddr,
-        exclude: Option<&Endpoint>,
+        client: Peer,
+        exclude: impl Fn(&Endpoint) -> bool,
     ) -> Option<Arc<Endpoint>> {
         let count = self.members.len();
         let eligible = |index: usize| {
             let member = self.members[index].as_ref();
-            exclude.is_none_or(|excluded| !std::ptr::eq(member, excluded)) && member.eligible()
+            !exclude(member) && member.eligible()
         };
         let result = match kind {
             Balance::ConsistentHash => {
-                let key = key(client);
+                let key = client.ip().map_or_else(|| hash(b"unix:"), key);
                 let score = |i| {
                     // Draw from (0, 1] with 53 bits before the weighted rendezvous transform.
                     let uniform =
@@ -140,7 +141,8 @@ impl Group {
             }
             Balance::IpHash => {
                 let total = self.ticket_order.len();
-                let start = (mix(key(client)) % total as u64) as usize;
+                let start =
+                    (mix(client.ip().map_or_else(|| hash(b"unix:"), key)) % total as u64) as usize;
                 (0..total)
                     .map(|offset| self.ticket_order[(start + offset) % total])
                     .find(|&i| eligible(i))

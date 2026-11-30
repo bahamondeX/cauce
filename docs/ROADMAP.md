@@ -1,5 +1,56 @@
 # Incrementos
 
+## Hito 16C y beta local Full ARM64
+
+La matriz por obligación vincula perfil, evidencia, responsable
+técnico y criterio de cierre. La beta local Full tiene su propia
+prueba de paquete. La cobertura funcional y los registros exactos
+siguen avanzando según sus contratos. La prioridad de rendimiento
+es ejecutar el piloto HTTPS con la beta fijada cuando haya un host
+nativo elegible. [Matriz y bloqueos](../compatibility/evidence/linux-arm64-functional-matrix/REVALIDATION.md)
+
+## Hito 16B.2
+
+La entrada HTTP por sockets Unix conserva sesiones y permisos durante la
+recarga. El módulo de acceso conserva las restricciones nativas y cuenta
+con pruebas por directiva y de interacción. Memcached tiene un adaptador
+de lectura acotado con once contratos de alcance verificado. La
+revalidación de caché, los trailers del origen y los límites de cabeceras
+CGI avanzaron con pruebas diferenciales. Sigue pendiente la calificación
+competitiva en Linux dedicado. [Evidencia](../compatibility/evidence/milestone-16b2/README.md)
+
+## Hito 16B
+
+La política compilada de visibilidad del origen cubre Proxy, gRPC, FastCGI, uWSGI y SCGI. La revalidación explícita de caché comparte la selección de validadores en los cuatro adaptadores con caché. Las pruebas de lectura cubren respuestas progresivas completas y registran la diferencia de entrega parcial cuando el origen se detiene. Se conservaron las seis directivas calificadas y el módulo de GIF vacío. Hay 49 pruebas de registro con alcance limitado. Siguen pendientes el comportamiento completo de caché, los reintentos posteriores al envío, Memcached y la validación competitiva en hardware dedicado. [Evidencia](../compatibility/evidence/milestone-16b/README.md)
+
+## Hito 16A.2
+
+La calificación conserva las seis directivas y el módulo de GIF vacío.
+Acceso, autorización, filtros de cabecera y sustitución pasaron sus
+pruebas de interacción dentro del alcance registrado. La caché guarda la
+representación del origen y los filtros producen la respuesta privada
+después de recuperarla. SSI incluye un subconjunto de comandos y rutas
+virtuales aprobadas. [Evidencia y diferencias](../compatibility/evidence/milestone-16a2/README.md)
+
+## Hito 16A
+
+`ngx_http_empty_gif_module` obtuvo la primera calificación de módulo completo con NGINX OSS 1.30.8. Las cinco directivas de keepalive volvieron a pasar en el mismo ejecutable. Se incorporaron políticas compiladas de índices, selección aleatoria y listados de directorios, y la herencia independiente de los campos de adición. Siguen abiertas las diferencias de seguridad de los listados y las familias de autorización, filtros de cabecera, sustitución y SSI. [Evidencia](../compatibility/evidence/milestone-16a/README.md)
+
+## Hito 15
+
+La recarga conserva sockets Stream y de correo, rota certificados y
+mantiene las sesiones admitidas en su generación original. Se añadieron
+circuitos pasivos TCP, uWSGI con TLS verificado, DNS-01 local y un
+presupuesto global para capturas de subsolicitudes retenidas. La familia
+HTTP de keepalive de socket cuenta con cinco registros calificados.
+Quedan pendientes los sondeos activos Stream y de correo, SSI, el orden
+de filtros y las mediciones competitivas en Linux dedicado.
+[Ciclo de vida](LISTENER-LIFECYCLE.md) [Evidencia](../compatibility/evidence/milestone-15/README.md)
+
+## Hito 14
+
+La ejecución HTTP ya admite transiciones internas acotadas, autenticación compuesta, subsolicitudes, espejos e inclusiones antes y después de la respuesta. Quedan pendientes SSI, la semántica completa de los filtros y la calificación competitiva en hardware Linux dedicado. [Ejecución HTTP](HTTP-EXECUTION-ENGINE.md) [Evidencia del hito](../compatibility/evidence/milestone-14/README.md)
+
 1. **Entregado en este árbol:** HTTP/1.1, pool propio, Docker, logs, TCP/Unix, routing,
    balanceo, streaming/SSE, límites y recarga con pruebas. Esta fase incluye algunas piezas
    adelantadas de fase 2. Consulte VALIDATION para separar pruebas ejecutadas de scripts.
@@ -223,3 +274,11 @@ Eligibility for release continues to depend on all mandatory
 compatibility, operational, and native performance gates.
 [Semantic dependency graph](../compatibility/semantic-dependency-graph.json)
 [Milestone report](PERFORMANCE-MILESTONE-11.md).
+
+## Milestone 12 checkpoint
+
+The semantic compiler, request expressions, maps, bounded PCRE2 and ordered access are implemented. Next compatibility work starts with terminal internal transitions and upstream response-phase policy. Native campaign readiness and full directive qualification remain release gates. [Implemented scope and evidence](MILESTONE-12-SEMANTIC-COMPILER.md).
+
+## Milestone 13
+
+El motor upstream comparte presupuestos compilados, almacenamiento acotado y reintento anterior a la transmisión. Las comparaciones FastCGI, SCGI y uWSGI cubren una parte de la familia de timeouts. Quedan pendientes la equivalencia de temporizadores HTTP, las transiciones terminales, las políticas completas de reintento y la calificación nativa de rendimiento. [Motor upstream](UPSTREAM-POLICY-ENGINE.md) [Rendimiento](PERFORMANCE-MILESTONE-13.md)

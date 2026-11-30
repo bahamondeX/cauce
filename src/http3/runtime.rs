@@ -270,8 +270,8 @@ impl Runtime {
         let work = async {
             let result = proxy::handle(
                 req.map(|_| upload),
-                peer,
-                peer_header,
+                crate::identity::Peer::Ip(peer),
+                Some(peer_header),
                 self.state.clone(),
                 true,
                 slot,

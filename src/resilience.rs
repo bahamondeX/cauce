@@ -2,9 +2,156 @@
 use anyhow::{ensure, Result};
 use serde::{Deserialize, Serialize};
 use std::{
-    sync::{Arc, Mutex},
+    future::Future,
+    pin::Pin,
+    sync::{
+        atomic::{AtomicBool, AtomicUsize, Ordering},
+        Arc, Mutex,
+    },
     time::{Duration, Instant},
 };
+
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct ActiveSettings {
+    #[serde(deserialize_with = "crate::config::milliseconds")]
+    pub interval_ms: u64,
+    #[serde(deserialize_with = "crate::config::milliseconds")]
+    pub timeout_ms: u64,
+    pub failures: u8,
+    pub successes: u8,
+}
+
+impl ActiveSettings {
+    pub(crate) fn validate(&self) -> Result<()> {
+        ensure!(
+            (100..=300_000).contains(&self.interval_ms)
+                && (10..=self.interval_ms.min(30_000)).contains(&self.timeout_ms)
+                && (1..=10).contains(&self.failures)
+                && (1..=10).contains(&self.successes),
+            "invalid active upstream health interval, timeout or threshold"
+        );
+        Ok(())
+    }
+}
+
+#[derive(Default)]
+pub(crate) struct ActiveHealth {
+    unhealthy: AtomicBool,
+    pub(crate) dns_cursor: AtomicUsize,
+}
+
+impl ActiveHealth {
+    pub(crate) fn eligible(&self) -> bool {
+        !self.unhealthy.load(Ordering::Relaxed)
+    }
+}
+
+type Check = dyn Fn() -> Pin<Box<dyn Future<Output = Option<bool>> + Send>> + Send + Sync;
+
+pub(crate) struct ActiveProbe {
+    check: Box<Check>,
+    health: Arc<ActiveHealth>,
+    policy: ActiveSettings,
+    seed: u64,
+    runs: u64,
+    streak: u8,
+    next: tokio::time::Instant,
+}
+
+impl ActiveProbe {
+    pub(crate) fn new<F, T>(
+        policy: ActiveSettings,
+        health: Arc<ActiveHealth>,
+        seed: u64,
+        check: F,
+    ) -> Self
+    where
+        F: Fn() -> T + Send + Sync + 'static,
+        T: Future<Output = Option<bool>> + Send + 'static,
+    {
+        let seed = seed ^ u64::from(std::process::id());
+        let jitter = crate::balance::mix(seed) % (policy.interval_ms / 4);
+        Self {
+            check: Box::new(move || Box::pin(check())),
+            health,
+            policy,
+            seed,
+            runs: 0,
+            streak: 0,
+            next: tokio::time::Instant::now() + Duration::from_millis(jitter),
+        }
+    }
+
+    async fn run(&mut self, limit: &tokio::sync::Semaphore) {
+        let _permit = limit
+            .acquire()
+            .await
+            .expect("active health limit is never closed");
+        let result = tokio::time::timeout(
+            Duration::from_millis(self.policy.timeout_ms),
+            (self.check)(),
+        )
+        .await
+        .unwrap_or(Some(false));
+        if let Some(success) = result {
+            if success == self.health.eligible() {
+                self.streak = 0;
+            } else {
+                self.streak += 1;
+                let threshold = if success {
+                    self.policy.successes
+                } else {
+                    self.policy.failures
+                };
+                if self.streak >= threshold {
+                    self.health.unhealthy.store(!success, Ordering::Relaxed);
+                    self.streak = 0;
+                }
+            }
+        }
+        self.runs = self.runs.wrapping_add(1);
+        let jitter = crate::balance::mix(self.seed ^ self.runs) % (self.policy.interval_ms / 4);
+        self.next =
+            tokio::time::Instant::now() + Duration::from_millis(self.policy.interval_ms + jitter);
+    }
+
+    #[cfg(test)]
+    pub(crate) async fn run_once_for_test(&mut self, limit: &tokio::sync::Semaphore) {
+        self.run(limit).await;
+    }
+
+    pub(crate) async fn run_generation(mut probes: Vec<Self>, limit: Arc<tokio::sync::Semaphore>) {
+        use futures_util::{stream, StreamExt};
+        while let Some(next) = probes.iter().map(|probe| probe.next).min() {
+            tokio::time::sleep_until(next).await;
+            let now = tokio::time::Instant::now();
+            stream::iter(probes.iter_mut().filter(|probe| probe.next <= now))
+                .for_each_concurrent(16, |probe| probe.run(&limit))
+                .await;
+        }
+    }
+}
+
+pub(crate) fn local_socket_exhaustion(error: &std::io::Error) -> bool {
+    matches!(
+        error.raw_os_error(),
+        Some(libc::EMFILE | libc::ENFILE | libc::ENOBUFS | libc::ENOMEM)
+    )
+}
+
+pub(crate) fn probe_result(result: Result<()>) -> Option<bool> {
+    match result {
+        Err(error)
+            if error
+                .downcast_ref::<std::io::Error>()
+                .is_some_and(local_socket_exhaustion) =>
+        {
+            None
+        }
+        result => Some(result.is_ok()),
+    }
+}
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
@@ -33,6 +180,42 @@ impl Settings {
             "invalid upstream resilience threshold or backoff"
         );
         Ok(())
+    }
+}
+
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct ConnectSettings {
+    pub failures: u16,
+    #[serde(deserialize_with = "crate::config::milliseconds")]
+    pub backoff_ms: u64,
+    #[serde(deserialize_with = "crate::config::milliseconds")]
+    pub max_backoff_ms: u64,
+}
+
+impl ConnectSettings {
+    fn settings(&self) -> Settings {
+        Settings {
+            failures: self.failures,
+            max_backoff_ms: self.max_backoff_ms,
+            eject_on_gateway_status: false,
+        }
+    }
+
+    pub(crate) fn validate(&self) -> Result<()> {
+        ensure!(
+            (10..=60_000).contains(&self.backoff_ms),
+            "invalid connection backoff"
+        );
+        self.settings().validate(self.backoff_ms)
+    }
+
+    pub(crate) fn compile(&self, seed: u64) -> Arc<Circuit> {
+        Circuit::new(
+            self.settings(),
+            self.backoff_ms,
+            seed ^ u64::from(std::process::id()),
+        )
     }
 }
 
@@ -157,6 +340,25 @@ impl RetrySettings {
     }
 }
 
+/// An acquisition failure precedes the handoff of any application bytes.
+pub(crate) struct BeforeTransmission;
+
+impl BeforeTransmission {
+    pub(crate) fn can_fail_over(
+        self,
+        method: &hyper::Method,
+        body_is_replayable: bool,
+        deadline: tokio::time::Instant,
+    ) -> bool {
+        body_is_replayable
+            && matches!(
+                *method,
+                hyper::Method::GET | hyper::Method::HEAD | hyper::Method::OPTIONS
+            )
+            && tokio::time::Instant::now() < deadline
+    }
+}
+
 pub(crate) struct RetryBudget {
     slots: Arc<tokio::sync::Semaphore>,
     balance: Mutex<(Instant, f64)>,
@@ -191,6 +393,17 @@ impl RetryBudget {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn acquisition_failover_requires_safe_method_replay_and_time() {
+        use hyper::Method;
+        let now = tokio::time::Instant::now();
+        let next = now + Duration::from_secs(1);
+        assert!(BeforeTransmission.can_fail_over(&Method::GET, true, next));
+        assert!(!BeforeTransmission.can_fail_over(&Method::GET, false, next));
+        assert!(!BeforeTransmission.can_fail_over(&Method::GET, true, now));
+        assert!(!BeforeTransmission.can_fail_over(&Method::POST, true, next));
+    }
 
     #[test]
     fn stale_completions_cannot_close_breaker_and_only_one_probe_enters() {

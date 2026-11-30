@@ -26,6 +26,13 @@ Date and corrected Age. A cache miss with only-if-cached returns 504.
 Expiration or explicit no-cache can initiate validator-based revalidation.
 A validated 304 refreshes permitted metadata and keeps the stored body.
 A privately marked or incompatible 304 invalidates the entry.
+Client preconditions on a fresh hit are evaluated against the stored
+representation. A stale conditional request carries the client's headers
+to the origin without filling the shared cache. Cache-generated
+validators belong to eligible unconditional fills. Native revalidation
+uses ETag or Last-Modified when available. Configure
+`upstream.cache_revalidate: false` for the pinned NGINX stock off behavior
+or `true` to send both available validators.
 
 `stale_if_error` permits a previously public response after a transport
 or HTTP server failure. `stale_while_revalidate` can serve stale to
@@ -44,11 +51,11 @@ publisher. Each follower retains its own request deadline and identity.
 Cache-Status and Prometheus counters expose hits, misses and bypasses
 without changing the collector schema. [Policy and storage decision](adr/0013-content-and-cache.md).
 
-This is a conservative shared-cache profile under RFC 9111. Range
-combination, authenticated caching, general cache extensions, disk
-storage, cluster invalidation and background revalidation remain
-outside the profile. NGINX's proxy_cache and Varnish have different
-storage and eviction semantics. [RFC 9111](https://www.rfc-editor.org/rfc/rfc9111.html).
+This conservative shared-cache profile follows RFC 9111. Range
+combination, authenticated caching, general cache extensions and cluster
+invalidation remain outside the profile. Cauce merges permitted headers
+from a 304. NGINX 1.30.8 returns the stored response and refreshes file
+cache timing on that path. [RFC 9111](https://www.rfc-editor.org/rfc/rfc9111.html)
 
 ## Background stale-while-revalidate
 

@@ -20,6 +20,9 @@ class Origin(http.server.BaseHTTPRequestHandler):
     def log_message(self, *_):
         pass
 
+    def do_HEAD(self):
+        self.do_GET()
+
     def do_GET(self):
         self.server.calls += 1
         status = self.server.status
@@ -29,7 +32,8 @@ class Origin(http.server.BaseHTTPRequestHandler):
         self.send_response(status)
         self.send_header("Content-Length", "1")
         self.end_headers()
-        self.wfile.write(b"x")
+        if self.command != "HEAD":
+            self.wfile.write(b"x")
 
 
 class Resilience(unittest.TestCase):
@@ -73,6 +77,25 @@ class Resilience(unittest.TestCase):
         self.assertEqual(request(self.listen, "/")[0], 502)
         self.assertEqual(request(self.listen, "/", method="POST")[0], 502)
         self.assertEqual(self.origin.calls, 1)
+
+    def test_get_and_head_fail_over_before_transmission(self):
+        origin = self.config["upstreams"][0]
+        self.config["upstreams"].append(dict(
+            origin, id="refused", weight=64, address=f"127.0.0.1:{port()}",
+            resilience={"failures": 100, "max_backoff_ms": 300},
+        ))
+        self.config["routes"] = [
+            dict(id=method.lower(), host="localhost", path_prefix=f"/{method.lower()}",
+                 upstreams=["refused", "python"], balance="weighted_round_robin",
+                 connect_retry={"rate": 1, "concurrent": 1})
+            for method in ("GET", "HEAD")
+        ]
+        self.start()
+        for method, expected in (("GET", b"x"), ("HEAD", b"")):
+            with self.subTest(method=method):
+                status, headers, body = request(self.listen, f"/{method.lower()}", method=method)
+                self.assertEqual((status, headers["content-length"], body), (200, "1", expected))
+        self.assertEqual(self.origin.calls, 2)
 
     def test_half_open_load_is_single_and_success_recovers(self):
         self.config["upstreams"][0]["resilience"] = {

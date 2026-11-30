@@ -251,45 +251,47 @@ modules:
         directives:
           - {"name": "google_perftools_profiles", "flags": ["NGX_MAIN_CONF", "NGX_DIRECT_CONF", "NGX_CONF_TAKE1"]}
   ngx_http_access_module:
-    coverage: {"status": "partial", "notes": "Final-route IPv4/IPv6 allowlist with implicit denial and nearest route inheritance. Ordered allow/deny, Unix peers and method-scoped access contexts remain gaps."}
+    coverage: {"status": "partial", "notes": "First-match IPv4, IPv6 and Unix-domain access rules with inheritance, method exceptions and satisfy composition. Native IP allowlists and child access evaluation retain their guarantees."}
     definitions:
       - source: src/http/modules/ngx_http_access_module.c
         type: NGX_HTTP_MODULE
         directives:
-          - {"name": "allow", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_HTTP_LMT_CONF", "NGX_CONF_TAKE1"], "status": "partial", "notes": "Inherited route CIDR allowlist with resolved client address matches the address-rule subset followed by deny all."}
-          - {"name": "deny", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_HTTP_LMT_CONF", "NGX_CONF_TAKE1"], "status": "partial", "notes": "Implicit denial outside a configured allowlist. Ordered deny rules differ."}
+          - {"name": "allow", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_HTTP_LMT_CONF", "NGX_CONF_TAKE1"], "status": "partial", "notes": "Ordered IP, CIDR and Unix peer allowance, inherited rule lists and location limit_except. Native IP allowlists and child access evaluation retain their guarantees."}
+          - {"name": "deny", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_HTTP_LMT_CONF", "NGX_CONF_TAKE1"], "status": "partial", "notes": "Ordered IP, CIDR and Unix peer denial, inherited rule lists and location limit_except. Native IP allowlists and child access evaluation retain their guarantees."}
   ngx_http_addition_filter_module:
+    coverage: {"status": "partial", "notes": "Body streaming with bounded before and after internal includes."}
     definitions:
       - source: src/http/modules/ngx_http_addition_filter_module.c
         type: NGX_HTTP_MODULE
         directives:
-          - {"name": "add_after_body", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_TAKE1"]}
-          - {"name": "add_before_body", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_TAKE1"]}
-          - {"name": "addition_types", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_1MORE"]}
+          - {"name": "add_after_body", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_TAKE1"], "status": "partial", "notes": "Bounded same-authority inclusion after streaming main response data."}
+          - {"name": "add_before_body", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_TAKE1"], "status": "partial", "notes": "Bounded same-authority inclusion before media-selected response data."}
+          - {"name": "addition_types", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_1MORE"], "status": "partial", "notes": "Default text/html and bounded configurable media selection. Native origin-only cache and compression composition has an isolation fixture."}
   ngx_http_auth_basic_module:
     definitions:
       - source: src/http/modules/ngx_http_auth_basic_module.c
         type: NGX_HTTP_MODULE
         directives:
-          - {"name": "auth_basic", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_HTTP_LMT_CONF", "NGX_CONF_TAKE1"]}
-          - {"name": "auth_basic_user_file", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_HTTP_LMT_CONF", "NGX_CONF_TAKE1"]}
+          - {"name": "auth_basic", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_HTTP_LMT_CONF", "NGX_CONF_TAKE1"], "status": "partial", "notes": "Scoped literal realm, explicit disable and bounded PBKDF2 verification. NGINX password formats and dynamic realms differ."}
+          - {"name": "auth_basic_user_file", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_HTTP_LMT_CONF", "NGX_CONF_TAKE1"], "status": "partial", "notes": "Private regular credential snapshot. Native PBKDF2 file format and reload lifecycle differ."}
   ngx_http_auth_request_module:
+    coverage: {"status": "partial", "notes": "Bounded generation-local authorization requests and status mapping."}
     definitions:
       - source: src/http/modules/ngx_http_auth_request_module.c
         type: NGX_HTTP_MODULE
         directives:
-          - {"name": "auth_request", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_TAKE1"]}
-          - {"name": "auth_request_set", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_TAKE2"]}
+          - {"name": "auth_request", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_TAKE1"], "status": "partial", "notes": "Bodyless same-authority subrequest, status policy and challenge propagation. Forwarding is explicit."}
+          - {"name": "auth_request_set", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_TAKE2"], "status": "partial", "notes": "Bounded expressions over child status, upstream metadata and restricted headers. Native forwarding and navigation lifetimes differ."}
   ngx_http_autoindex_module:
-    coverage: {"status": "partial", "notes": "Bounded opt-in HTML directory listings. Formats and rendering differ."}
+    coverage: {"status": "partial", "notes": "Bounded descriptor-relative HTML, XML, JSON and JSONP. Enumeration, link and callback limits differ."}
     definitions:
       - source: src/http/modules/ngx_http_autoindex_module.c
         type: NGX_HTTP_MODULE
         directives:
-          - {"name": "autoindex", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_FLAG"], "status": "partial", "notes": "Bounded opt-in HTML listing with conservative hidden-file and symlink policy."}
-          - {"name": "autoindex_exact_size", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_FLAG"]}
-          - {"name": "autoindex_format", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_TAKE1"]}
-          - {"name": "autoindex_localtime", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_FLAG"]}
+          - {"name": "autoindex", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_FLAG"], "status": "partial", "notes": "Inherited enable and disable with bounded directory enumeration and link confinement."}
+          - {"name": "autoindex_exact_size", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_FLAG"], "status": "partial", "notes": "Inherited byte or rounded unit display for HTML."}
+          - {"name": "autoindex_format", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_TAKE1"], "status": "partial", "notes": "HTML, XML, JSON and JSONP renderers. JSONP accepts bounded JavaScript identifiers and dotted identifier paths."}
+          - {"name": "autoindex_localtime", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_FLAG"], "status": "partial", "notes": "Inherited UTC or host-local HTML timestamps. DST and reload interactions need separate verification."}
   ngx_http_browser_module:
     definitions:
       - source: src/http/modules/ngx_http_browser_module.c
@@ -341,13 +343,13 @@ modules:
           - {"name": "client_header_timeout", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_CONF_TAKE1"], "status": "partial", "notes": "Global header deadline with separate HTTP/2 framing semantics."}
           - {"name": "client_max_body_size", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_TAKE1"], "status": "partial", "notes": "Global byte limit applies to upload and download. Streaming bodies exceeding it can be interrupted after headers."}
           - {"name": "connection_pool_size", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_CONF_TAKE1"]}
-          - {"name": "default_type", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_TAKE1"]}
+          - {"name": "default_type", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_TAKE1"], "status": "partial", "notes": "Explicit HTTP, server and location media-type fallback for direct and static content. Native defaults, extension tables and additional content handlers differ."}
           - {"name": "directio", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_TAKE1"]}
           - {"name": "directio_alignment", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_TAKE1"]}
           - {"name": "disable_symlinks", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_TAKE12"]}
           - {"name": "early_hints", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_1MORE"]}
           - {"name": "error_log", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_1MORE"]}
-          - {"name": "error_page", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_HTTP_LIF_CONF", "NGX_CONF_2MORE"]}
+          - {"name": "error_page", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_HTTP_LIF_CONF", "NGX_CONF_2MORE"], "status": "partial", "notes": "Compiled literal URI, named and external targets with selected status and method semantics. Dynamic and location-if targets remain open."}
           - {"name": "etag", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_FLAG"], "status": "partial", "notes": "Weak metadata ETags with conditional request support. NGINX strong validator format differs."}
           - {"name": "gzip_disable", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_1MORE"]}
           - {"name": "gzip_http_version", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_TAKE1"]}
@@ -355,21 +357,21 @@ modules:
           - {"name": "gzip_vary", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_FLAG"], "status": "partial", "notes": "Vary: Accept-Encoding added on eligible representations."}
           - {"name": "if_modified_since", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_TAKE1"]}
           - {"name": "ignore_invalid_headers", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_CONF_FLAG"]}
-          - {"name": "internal", "flags": ["NGX_HTTP_LOC_CONF", "NGX_CONF_NOARGS"], "status": "verified_equivalent", "notes": "Inherited route entry restriction. Public selection returns 404 before location rewrite. Trusted internal reselection can enter.", "semantic_differences": "Default 404 pages are outside the access decision. Cauce also permits explicit false in native YAML to disable inherited restriction.", "verification": {"differential_report": "bench/program/evidence/milestone-11/internal-proof.json"}}
+          - {"name": "internal", "flags": ["NGX_HTTP_LOC_CONF", "NGX_CONF_NOARGS"], "status": "partial", "notes": "Inherited route entry restriction. Public selection returns 404 before location rewrite. Trusted internal reselection can enter.", "semantic_differences": "The verified subset covers initial entry, inherited restrictions, location rewrites and reload. URI error_page, terminal try_files and relative index reselection have scoped comparisons. Other entry and delegation mechanisms remain open. Native configuration permits explicit false.", "historical_evidence": "bench/program/evidence/milestone-11/internal-proof.json"}
           - {"name": "keepalive_disable", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_TAKE12"]}
           - {"name": "keepalive_min_timeout", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_TAKE1"]}
           - {"name": "keepalive_requests", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_TAKE1"]}
           - {"name": "keepalive_time", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_TAKE1"]}
           - {"name": "keepalive_timeout", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_TAKE12"]}
           - {"name": "large_client_header_buffers", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_CONF_TAKE2"]}
-          - {"name": "limit_except", "flags": ["NGX_HTTP_LOC_CONF", "NGX_CONF_BLOCK", "NGX_CONF_1MORE"], "status": "mapped_unimplemented", "notes": "No method-specific context for swapping in a different set of location policies. Existing method gates in individual handlers do not provide this behavior."}
+          - {"name": "limit_except", "flags": ["NGX_HTTP_LOC_CONF", "NGX_CONF_BLOCK", "NGX_CONF_1MORE"], "status": "partial", "notes": "Native method overrides select ordered access rules. NGINX applies a different location configuration to all methods other than exceptions; GET includes HEAD for access. Broader per-method configuration remains open."}
           - {"name": "limit_rate", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_HTTP_LIF_CONF", "NGX_CONF_TAKE1"]}
           - {"name": "limit_rate_after", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_HTTP_LIF_CONF", "NGX_CONF_TAKE1"]}
           - {"name": "lingering_close", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_TAKE1"]}
           - {"name": "lingering_time", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_TAKE1"]}
           - {"name": "lingering_timeout", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_TAKE1"]}
           - {"name": "listen", "flags": ["NGX_HTTP_SRV_CONF", "NGX_CONF_1MORE"], "status": "partial", "notes": "Legacy or explicit cleartext/TLS TCP listeners with an independent QUIC UDP listener. Most NGINX socket options and per-server scoping differ."}
-          - {"name": "location", "flags": ["NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_BLOCK", "NGX_CONF_TAKE12"], "status": "partial", "notes": "Verified flat and nested precedence for the shared raw-path subset, including regex scope and ^~ behavior. Existing segment-aware matching remains the default. Literal children below regex locations are rejected. PCRE-only patterns, URI normalization and automatic trailing-slash redirects remain differences."}
+          - {"name": "location", "flags": ["NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_BLOCK", "NGX_CONF_TAKE12"], "status": "partial", "notes": "Verified flat and nested precedence for the shared raw-path subset, including regex scope and ^~ behavior. Existing segment-aware matching remains the default. Explicit PCRE2 enables bounded byte patterns and captures. Literal children below regex locations, URI normalization and automatic trailing-slash redirects remain differences."}
           - {"name": "log_not_found", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_FLAG"]}
           - {"name": "log_subrequest", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_FLAG"]}
           - {"name": "max_headers", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_CONF_TAKE1"]}
@@ -386,19 +388,19 @@ modules:
           - {"name": "post_action", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_HTTP_LIF_CONF", "NGX_CONF_TAKE1"]}
           - {"name": "postpone_output", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_TAKE1"]}
           - {"name": "read_ahead", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_TAKE1"]}
-          - {"name": "recursive_error_pages", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_FLAG"]}
+          - {"name": "recursive_error_pages", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_FLAG"], "status": "partial", "notes": "Inherited recursion flag and shared ten-hop limit for terminal HTTP dispatch."}
           - {"name": "request_pool_size", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_CONF_TAKE1"]}
           - {"name": "reset_timedout_connection", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_FLAG"]}
           - {"name": "resolver", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_1MORE"], "status": "partial", "notes": "Optional shared Hickory recursive resolver with TTL, negative cache and address retirements. Configuration is process-wide."}
           - {"name": "resolver_timeout", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_TAKE1"], "status": "partial", "notes": "Shared configurable query deadline including refresh and concurrency admission."}
           - {"name": "root", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_HTTP_LIF_CONF", "NGX_CONF_TAKE1"], "status": "partial", "notes": "Route-local absolute document root with descriptor confinement and conservative symlink handling."}
-          - {"name": "satisfy", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_TAKE1"], "status": "mapped_unimplemented", "notes": "Route address admission is mandatory when configured. There is no way to combine independently configured authentication and address handlers with NGINX any or all semantics."}
+          - {"name": "satisfy", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_TAKE1"], "status": "partial", "notes": "Ordered IP and Unix address, Basic and auth subrequest composition. Native IP allowlists remain mandatory."}
           - {"name": "send_lowat", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_TAKE1"]}
           - {"name": "send_timeout", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_TAKE1"]}
           - {"name": "sendfile", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_HTTP_LIF_CONF", "NGX_CONF_FLAG"]}
           - {"name": "sendfile_max_chunk", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_TAKE1"]}
           - {"name": "server", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_CONF_BLOCK", "NGX_CONF_NOARGS"]}
-          - {"name": "server_name", "flags": ["NGX_HTTP_SRV_CONF", "NGX_CONF_1MORE"], "status": "partial", "notes": "Exact names, complete leading and trailing wildcard labels, longest wildcard precedence and significant port. Default servers, shorthand names and regex are unavailable."}
+          - {"name": "server_name", "flags": ["NGX_HTTP_SRV_CONF", "NGX_CONF_1MORE"], "status": "partial", "notes": "Exact and edge-wildcard names with ordered explicit PCRE2 fallback. Port-sensitive authority rules, default servers and shorthand names differ."}
           - {"name": "server_name_in_redirect", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_FLAG"]}
           - {"name": "server_names_hash_bucket_size", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_CONF_TAKE1"]}
           - {"name": "server_names_hash_max_size", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_CONF_TAKE1"]}
@@ -429,11 +431,12 @@ modules:
           - {"name": "degradation", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_CONF_TAKE1"]}
           - {"name": "degrade", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_TAKE1"]}
   ngx_http_empty_gif_module:
+    coverage: {"status": "partial", "notes": "Fixed transparent GIF content handler with conditional responses. Release qualification is tracked separately."}
     definitions:
       - source: src/http/modules/ngx_http_empty_gif_module.c
         type: NGX_HTTP_MODULE
         directives:
-          - {"name": "empty_gif", "flags": ["NGX_HTTP_LOC_CONF", "NGX_CONF_NOARGS"]}
+          - {"name": "empty_gif", "flags": ["NGX_HTTP_LOC_CONF", "NGX_CONF_NOARGS"], "status": "partial", "notes": "Location-local fixed GIF via content.type empty_gif. Release qualification is tracked separately."}
   ngx_http_fastcgi_module:
     coverage: {"status": "partial", "notes": "FastCGI responder over TCP or Unix sockets with fixed CGI mapping, bounded upload and response framing, and exclusive reuse."}
     definitions:
@@ -441,8 +444,8 @@ modules:
         type: NGX_HTTP_MODULE
         directives:
           - {"name": "fastcgi_bind", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_TAKE12"]}
-          - {"name": "fastcgi_buffer_size", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_TAKE1"]}
-          - {"name": "fastcgi_buffering", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_FLAG"]}
+          - {"name": "fastcgi_buffer_size", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_TAKE1"], "status": "partial", "notes": "Independently inherited decoded response header cap. Reference raw preread buffer and progressive commitment remain distinct."}
+          - {"name": "fastcgi_buffering", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_FLAG"], "status": "partial", "notes": "Opt-in complete capture with bounded memory and anonymous disk spill. NGINX can send data concurrently with buffering."}
           - {"name": "fastcgi_buffers", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_TAKE2"]}
           - {"name": "fastcgi_busy_buffers_size", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_TAKE1"]}
           - {"name": "fastcgi_cache", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_TAKE1"]}
@@ -456,13 +459,13 @@ modules:
           - {"name": "fastcgi_cache_methods", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_1MORE"]}
           - {"name": "fastcgi_cache_min_uses", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_TAKE1"]}
           - {"name": "fastcgi_cache_path", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_CONF_2MORE"]}
-          - {"name": "fastcgi_cache_revalidate", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_FLAG"]}
+          - {"name": "fastcgi_cache_revalidate", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_FLAG"], "status": "partial", "notes": "Inherited explicit on/off. Expired origin entries can send both stored validators or fetch unconditionally. Native cache admission and metadata safety remain active."}
           - {"name": "fastcgi_cache_use_stale", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_1MORE"]}
           - {"name": "fastcgi_cache_valid", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_1MORE"]}
           - {"name": "fastcgi_catch_stderr", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_TAKE1"]}
-          - {"name": "fastcgi_connect_timeout", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_TAKE1"]}
+          - {"name": "fastcgi_connect_timeout", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_TAKE1"], "status": "partial", "notes": "Scoped TCP or Unix connection timeout. DNS uses a separate budget and stock defaults differ."}
           - {"name": "fastcgi_force_ranges", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_FLAG"]}
-          - {"name": "fastcgi_hide_header", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_TAKE1"]}
+          - {"name": "fastcgi_hide_header", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_TAKE1"], "status": "partial", "notes": "Inherited upstream response visibility policy with pinned adapter defaults, case-insensitive names and repeated-field preservation. Protected headers, trailers and complete lifecycle qualification remain open."}
           - {"name": "fastcgi_ignore_client_abort", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_FLAG"]}
           - {"name": "fastcgi_ignore_headers", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_1MORE"]}
           - {"name": "fastcgi_index", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_TAKE1"]}
@@ -476,14 +479,14 @@ modules:
           - {"name": "fastcgi_no_cache", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_1MORE"]}
           - {"name": "fastcgi_param", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_TAKE23"], "status": "partial", "notes": "Fixed CGI environment mapping. Arbitrary parameters and variable expansion require manual configuration review."}
           - {"name": "fastcgi_pass", "flags": ["NGX_HTTP_LOC_CONF", "NGX_HTTP_LIF_CONF", "NGX_CONF_TAKE1"], "status": "partial", "notes": "Typed literal TCP and Unix FastCGI upstreams with shared route selection."}
-          - {"name": "fastcgi_pass_header", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_TAKE1"]}
+          - {"name": "fastcgi_pass_header", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_TAKE1"], "status": "partial", "notes": "Inherited upstream response visibility policy with pinned adapter defaults, case-insensitive names and repeated-field preservation. Protected headers, trailers and complete lifecycle qualification remain open."}
           - {"name": "fastcgi_pass_request_body", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_FLAG"]}
           - {"name": "fastcgi_pass_request_headers", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_FLAG"]}
-          - {"name": "fastcgi_read_timeout", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_TAKE1"]}
-          - {"name": "fastcgi_request_buffering", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_FLAG"], "status": "partial", "notes": "Known-length streaming or bounded per-route memory buffering with a shared budget."}
+          - {"name": "fastcgi_read_timeout", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_TAKE1"], "status": "partial", "notes": "Scoped wire read inactivity during headers and body. Process caps, stock defaults and NGINX event timer behavior differ."}
+          - {"name": "fastcgi_request_buffering", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_FLAG"], "status": "partial", "notes": "Shared in-memory or disk-backed complete capture, or independently bounded streaming where the wire protocol permits."}
           - {"name": "fastcgi_send_lowat", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_TAKE1"]}
-          - {"name": "fastcgi_send_timeout", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_TAKE1"]}
-          - {"name": "fastcgi_socket_keepalive", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_FLAG"]}
+          - {"name": "fastcgi_send_timeout", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_TAKE1"], "status": "partial", "notes": "Scoped wire write inactivity for request headers and body. Process caps and stock defaults differ."}
+          - {"name": "fastcgi_socket_keepalive", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_FLAG"], "status": "partial", "notes": "The compiled upstream socket policy sets SO_KEEPALIVE on newly connected TCP sockets. Release qualification is tracked separately."}
           - {"name": "fastcgi_split_path_info", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_TAKE1"]}
           - {"name": "fastcgi_store", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_TAKE1"]}
           - {"name": "fastcgi_store_access", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_TAKE123"]}
@@ -520,31 +523,31 @@ modules:
           - {"name": "grpc_bind", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_TAKE12"]}
           - {"name": "grpc_buffer_size", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_TAKE1"]}
           - {"name": "grpc_connect_timeout", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_TAKE1"]}
-          - {"name": "grpc_hide_header", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_TAKE1"]}
+          - {"name": "grpc_hide_header", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_TAKE1"], "status": "partial", "notes": "Inherited upstream response visibility policy with pinned adapter defaults, case-insensitive names and repeated-field preservation. Protected headers, trailers and complete lifecycle qualification remain open."}
           - {"name": "grpc_ignore_headers", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_1MORE"]}
           - {"name": "grpc_intercept_errors", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_FLAG"]}
           - {"name": "grpc_next_upstream", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_1MORE"]}
           - {"name": "grpc_next_upstream_timeout", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_TAKE1"]}
           - {"name": "grpc_next_upstream_tries", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_TAKE1"]}
           - {"name": "grpc_pass", "flags": ["NGX_HTTP_LOC_CONF", "NGX_HTTP_LIF_CONF", "NGX_CONF_TAKE1"], "status": "partial", "notes": "gRPC is identified by content type and routed to configured HTTP/2 upstreams."}
-          - {"name": "grpc_pass_header", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_TAKE1"]}
-          - {"name": "grpc_read_timeout", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_TAKE1"]}
+          - {"name": "grpc_pass_header", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_TAKE1"], "status": "partial", "notes": "Inherited upstream response visibility policy with pinned adapter defaults, case-insensitive names and repeated-field preservation. Protected headers, trailers and complete lifecycle qualification remain open."}
+          - {"name": "grpc_read_timeout", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_TAKE1"], "status": "partial", "notes": "Optional HTTP/2 stream-body idle and independent absolute header and gRPC deadlines. Socket-level read behavior differs."}
           - {"name": "grpc_send_timeout", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_TAKE1"]}
           - {"name": "grpc_set_header", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_TAKE2"]}
-          - {"name": "grpc_socket_keepalive", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_FLAG"]}
-          - {"name": "grpc_ssl_certificate", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_TAKE1"]}
+          - {"name": "grpc_socket_keepalive", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_FLAG"], "status": "partial", "notes": "The compiled upstream socket policy sets SO_KEEPALIVE on newly connected TCP sockets. Release qualification is tracked separately."}
+          - {"name": "grpc_ssl_certificate", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_TAKE1"], "status": "partial", "notes": "Optional static PEM client certificate for upstream authentication."}
           - {"name": "grpc_ssl_certificate_cache", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_TAKE123"]}
-          - {"name": "grpc_ssl_certificate_key", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_TAKE1"]}
-          - {"name": "grpc_ssl_ciphers", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_TAKE1"]}
+          - {"name": "grpc_ssl_certificate_key", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_TAKE1"], "status": "partial", "notes": "Static PEM private key for optional upstream client authentication."}
+          - {"name": "grpc_ssl_ciphers", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_TAKE1"], "status": "partial", "notes": "Provider-supported IANA suite allowlist. OpenSSL expressions remain unavailable."}
           - {"name": "grpc_ssl_conf_command", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_TAKE2"]}
           - {"name": "grpc_ssl_crl", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_TAKE1"]}
-          - {"name": "grpc_ssl_name", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_TAKE1"]}
+          - {"name": "grpc_ssl_name", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_TAKE1"], "status": "partial", "notes": "Configured identity for verifying a typed TLS upstream."}
           - {"name": "grpc_ssl_password_file", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_TAKE1"]}
-          - {"name": "grpc_ssl_protocols", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_1MORE"]}
-          - {"name": "grpc_ssl_server_name", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_FLAG"]}
-          - {"name": "grpc_ssl_session_reuse", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_FLAG"]}
-          - {"name": "grpc_ssl_trusted_certificate", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_TAKE1"]}
-          - {"name": "grpc_ssl_verify", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_FLAG"]}
+          - {"name": "grpc_ssl_protocols", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_1MORE"], "status": "partial", "notes": "Shared rustls TLS 1.2 and 1.3 policies on verified upstream connections."}
+          - {"name": "grpc_ssl_server_name", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_FLAG"], "status": "partial", "notes": "Configurable SNI enabled by default. Hostname verification remains mandatory."}
+          - {"name": "grpc_ssl_session_reuse", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_FLAG"], "status": "partial", "notes": "Portable enable and disable of rustls upstream resumption."}
+          - {"name": "grpc_ssl_trusted_certificate", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_TAKE1"], "status": "partial", "notes": "Required explicit PEM roots for verified upstream TLS."}
+          - {"name": "grpc_ssl_verify", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_FLAG"], "status": "partial", "notes": "Certificate and hostname verification are mandatory on encrypted upstreams."}
           - {"name": "grpc_ssl_verify_depth", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_TAKE1"]}
   ngx_http_gunzip_filter_module:
     definitions:
@@ -587,10 +590,10 @@ modules:
         type: NGX_HTTP_MODULE
         directives:
           - {"name": "add_header", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_HTTP_LIF_CONF", "NGX_CONF_TAKE23"], "status": "partial", "notes": "Verified literal response additions with ordered repeated names, status gating, empty values and always in nested locations. The Cauce field applies to origin, local content and cached responses. Variables, special headers, redirect actions and other contexts remain outside the verified subset."}
-          - {"name": "add_header_inherit", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_HTTP_LIF_CONF", "NGX_CONF_TAKE1"], "status": "partial", "notes": "Default inherit-unless-overridden and explicit clearing are verified for ordinary response additions in nested locations. Migration materializes literal on/off mode by location. The NGINX merge mode and conditional contexts remain gaps."}
-          - {"name": "add_trailer", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_HTTP_LIF_CONF", "NGX_CONF_TAKE23"]}
-          - {"name": "add_trailer_inherit", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_HTTP_LIF_CONF", "NGX_CONF_TAKE1"]}
-          - {"name": "expires", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_HTTP_LIF_CONF", "NGX_CONF_TAKE12"], "status": "partial", "notes": "Static route expires_seconds generates a relative expiry. NGINX modifications and status rules differ."}
+          - {"name": "add_header_inherit", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_HTTP_LIF_CONF", "NGX_CONF_TAKE1"], "status": "partial", "notes": "HTTP, server and location on/off/merge rules reproduce tested header ordering. NGINX conditional contexts, filter interactions and full reload coverage remain open."}
+          - {"name": "add_trailer", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_HTTP_LIF_CONF", "NGX_CONF_TAKE23"], "status": "partial", "notes": "Compiled, status-gated custom trailers on HTTP/1.1 and HTTP/2. Protocol field ownership and wider contexts are scoped."}
+          - {"name": "add_trailer_inherit", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_HTTP_LIF_CONF", "NGX_CONF_TAKE1"], "status": "partial", "notes": "Independent inherited trailer lists with on, off and merge. Conditional contexts remain open."}
+          - {"name": "expires", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_HTTP_LIF_CONF", "NGX_CONF_TAKE12"], "status": "partial", "notes": "Static access or modification offsets, off, epoch and max. Privacy restrictions and dynamic and daily time forms remain open."}
   ngx_http_image_filter_module:
     definitions:
       - source: src/http/modules/ngx_http_image_filter_module.c
@@ -604,12 +607,12 @@ modules:
           - {"name": "image_filter_transparency", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_FLAG"]}
           - {"name": "image_filter_webp_quality", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_TAKE1"]}
   ngx_http_index_module:
-    coverage: {"status": "partial", "notes": "Bounded literal index names within the selected directory."}
+    coverage: {"status": "partial", "notes": "Compiled, ordered relative and absolute index candidates with typed internal reselection."}
     definitions:
       - source: src/http/modules/ngx_http_index_module.c
         type: NGX_HTTP_MODULE
         directives:
-          - {"name": "index", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_1MORE"], "status": "partial", "notes": "Literal filenames. Variables and location re-selection differ."}
+          - {"name": "index", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_1MORE"], "status": "partial", "notes": "Relative, dynamic and absolute index candidates with confined filesystem access. Native defaults and compound contexts require review."}
   ngx_http_limit_conn_module:
     coverage: {"status": "partial", "notes": "Concurrent requests or streams per configured admission key and a separate physical peer socket cap."}
     definitions:
@@ -642,36 +645,39 @@ modules:
           - {"name": "log_format", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_CONF_2MORE"]}
           - {"name": "open_log_file_cache", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_TAKE1234"]}
   ngx_http_map_module:
+    coverage: {"status": "partial", "notes": "Compiled HTTP variables use exact, hostname and ordered bounded regex mappings. Full source grammar and hash configuration remain open."}
     definitions:
       - source: src/http/modules/ngx_http_map_module.c
         type: NGX_HTTP_MODULE
         directives:
-          - {"name": "map", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_CONF_BLOCK", "NGX_CONF_TAKE2"]}
+          - {"name": "map", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_CONF_BLOCK", "NGX_CONF_TAKE2"], "status": "partial", "notes": "Lazy variables, exact and hostname precedence, bounded regexes, volatile values and captures. Include, hash sizing and full capture lifecycle remain open."}
           - {"name": "map_hash_bucket_size", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_CONF_TAKE1"]}
           - {"name": "map_hash_max_size", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_CONF_TAKE1"]}
   ngx_http_memcached_module:
+    coverage: {"status": "partial", "notes": "Bounded GET/HEAD retrieval adapter across eleven source registrations, with configured caps and complete framing before downstream commitment."}
     definitions:
       - source: src/http/modules/ngx_http_memcached_module.c
         type: NGX_HTTP_MODULE
         directives:
-          - {"name": "memcached_bind", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_TAKE12"]}
-          - {"name": "memcached_buffer_size", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_TAKE1"]}
-          - {"name": "memcached_connect_timeout", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_TAKE1"]}
-          - {"name": "memcached_gzip_flag", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_TAKE1"]}
-          - {"name": "memcached_next_upstream", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_1MORE"]}
-          - {"name": "memcached_next_upstream_timeout", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_TAKE1"]}
-          - {"name": "memcached_next_upstream_tries", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_TAKE1"]}
-          - {"name": "memcached_pass", "flags": ["NGX_HTTP_LOC_CONF", "NGX_HTTP_LIF_CONF", "NGX_CONF_TAKE1"]}
-          - {"name": "memcached_read_timeout", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_TAKE1"]}
-          - {"name": "memcached_send_timeout", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_TAKE1"]}
-          - {"name": "memcached_socket_keepalive", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_FLAG"]}
+          - {"name": "memcached_bind", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_TAKE12"], "status": "partial", "notes": "Literal TCP source address or off, with independent inheritance. Dynamic and transparent binding are unsupported."}
+          - {"name": "memcached_buffer_size", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_TAKE1"], "status": "partial", "notes": "Bounded reply-line buffer with separate complete-value capture and a platform page default."}
+          - {"name": "memcached_connect_timeout", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_TAKE1"], "status": "partial", "notes": "Bounded TCP and Unix connect deadline. A saturated TCP accept queue verified loopback connect expiry. Configuration and Unix timeout scope remain partial."}
+          - {"name": "memcached_gzip_flag", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_TAKE1"], "status": "partial", "notes": "Unsigned stored-flag mask that emits Content-Encoding gzip for hits."}
+          - {"name": "memcached_next_upstream", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_1MORE"], "status": "partial", "notes": "Configurable conditions for bounded read-only attempts before HTTP commitment."}
+          - {"name": "memcached_next_upstream_timeout", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_TAKE1"], "status": "partial", "notes": "Optional window for starting retries, within the request deadline."}
+          - {"name": "memcached_next_upstream_tries", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_TAKE1"], "status": "partial", "notes": "Bounded attempt count across distinct configured peers."}
+          - {"name": "memcached_pass", "flags": ["NGX_HTTP_LOC_CONF", "NGX_HTTP_LIF_CONF", "NGX_CONF_TAKE1"], "status": "partial", "notes": "Typed exclusive retrieval route, compiled key, GET/HEAD hits and misses."}
+          - {"name": "memcached_read_timeout", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_TAKE1"], "status": "partial", "notes": "Idle read timer across the reply line, data and terminal marker."}
+          - {"name": "memcached_send_timeout", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_TAKE1"], "status": "partial", "notes": "Idle timer for writing the bounded ASCII get command. Blocked-write differential evidence remains open."}
+          - {"name": "memcached_socket_keepalive", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_FLAG"], "status": "partial", "notes": "Shared kernel TCP setting with independently observed stock off and explicit on."}
   ngx_http_mirror_module:
+    coverage: {"status": "partial", "notes": "Tracked background mirroring with bounded task fan-out."}
     definitions:
       - source: src/http/modules/ngx_http_mirror_module.c
         type: NGX_HTTP_MODULE
         directives:
-          - {"name": "mirror", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_TAKE1"]}
-          - {"name": "mirror_request_body", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_FLAG"]}
+          - {"name": "mirror", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_TAKE1"], "status": "partial", "notes": "Bounded background subrequest, same authority, explicit forwarding policy."}
+          - {"name": "mirror_request_body", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_FLAG"], "status": "partial", "notes": "Optional known-length body mirroring under a memory cap. Unknown or oversize bodies bypass the mirror."}
   ngx_http_module:
     definitions:
       - source: src/http/ngx_http.c
@@ -730,7 +736,7 @@ modules:
           - {"name": "proxy_cache_methods", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_1MORE"]}
           - {"name": "proxy_cache_min_uses", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_TAKE1"]}
           - {"name": "proxy_cache_path", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_CONF_2MORE"], "status": "partial", "notes": "Bounded disk tier, quota and filesystem directory configuration. Crash restart is cold, and shared zones, cache manager and NGINX layout differ."}
-          - {"name": "proxy_cache_revalidate", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_FLAG"], "status": "partial", "notes": "Conditional cache revalidation with restricted 304 metadata."}
+          - {"name": "proxy_cache_revalidate", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_FLAG"], "status": "partial", "notes": "Inherited explicit on/off. Expired origin entries can send both stored validators or fetch unconditionally. Native cache admission and metadata safety remain active."}
           - {"name": "proxy_cache_use_stale", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_1MORE"], "status": "partial", "notes": "Configured stale-on-error and stale followers while a leader revalidates."}
           - {"name": "proxy_cache_valid", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_1MORE"], "status": "partial", "notes": "Configurable cacheable status codes and a route freshness cap."}
           - {"name": "proxy_connect_timeout", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_TAKE1"], "status": "partial", "notes": "Global timeout applied to DNS and socket connect phases separately."}
@@ -740,44 +746,44 @@ modules:
           - {"name": "proxy_force_ranges", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_FLAG"]}
           - {"name": "proxy_headers_hash_bucket_size", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_TAKE1"]}
           - {"name": "proxy_headers_hash_max_size", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_TAKE1"]}
-          - {"name": "proxy_hide_header", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_TAKE1"], "status": "partial", "notes": "Route-local removal of ordinary origin response headers. NGINX implicit defaults and inheritance differ."}
+          - {"name": "proxy_hide_header", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_TAKE1"], "status": "partial", "notes": "Inherited upstream response visibility policy with pinned adapter defaults, case-insensitive names and repeated-field preservation. Protected headers, trailers and complete lifecycle qualification remain open."}
           - {"name": "proxy_http_version", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_TAKE1"], "status": "partial", "notes": "Per-endpoint HTTP/1.1 or HTTP/2."}
           - {"name": "proxy_ignore_client_abort", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_FLAG"]}
           - {"name": "proxy_ignore_headers", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_1MORE"]}
-          - {"name": "proxy_intercept_errors", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_FLAG"]}
+          - {"name": "proxy_intercept_errors", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_FLAG"], "status": "partial", "notes": "Explicit opt-in for configured pre-commit upstream statuses. Cache combinations and reference-generated representations differ."}
           - {"name": "proxy_limit_rate", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_TAKE1"]}
           - {"name": "proxy_max_temp_file_size", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_TAKE1"]}
           - {"name": "proxy_method", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_TAKE1"]}
-          - {"name": "proxy_next_upstream", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_1MORE"], "status": "partial", "notes": "One budgeted alternate connection acquisition on eligible empty safe requests before transmission. Broader retry triggers differ."}
+          - {"name": "proxy_next_upstream", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_1MORE"], "status": "partial", "notes": "One budgeted alternate connection acquisition on eligible empty or retained safe requests before transmission. Broader retry triggers differ."}
           - {"name": "proxy_next_upstream_timeout", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_TAKE1"]}
           - {"name": "proxy_next_upstream_tries", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_TAKE1"]}
           - {"name": "proxy_no_cache", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_1MORE"]}
           - {"name": "proxy_pass", "flags": ["NGX_HTTP_LOC_CONF", "NGX_HTTP_LIF_CONF", "NGX_HTTP_LMT_CONF", "NGX_CONF_TAKE1"], "status": "partial", "notes": "Preserves the request URI. Variable destinations and URI substitution are unavailable."}
-          - {"name": "proxy_pass_header", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_TAKE1"]}
+          - {"name": "proxy_pass_header", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_TAKE1"], "status": "partial", "notes": "Inherited upstream response visibility policy with pinned adapter defaults, case-insensitive names and repeated-field preservation. Protected headers, trailers and complete lifecycle qualification remain open."}
           - {"name": "proxy_pass_request_body", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_FLAG"]}
           - {"name": "proxy_pass_request_headers", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_FLAG"]}
           - {"name": "proxy_pass_trailers", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_FLAG"]}
-          - {"name": "proxy_read_timeout", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_TAKE1"]}
+          - {"name": "proxy_read_timeout", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_TAKE1"], "status": "partial", "notes": "Optional response frame idle and independent absolute header deadline. HTTP wire header read-idle parity remains open."}
           - {"name": "proxy_redirect", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_TAKE12"]}
           - {"name": "proxy_request_buffering", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_FLAG"], "status": "partial", "notes": "Streams requests with bounded protocol buffers."}
           - {"name": "proxy_send_lowat", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_TAKE1"]}
-          - {"name": "proxy_send_timeout", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_TAKE1"]}
+          - {"name": "proxy_send_timeout", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_TAKE1"], "status": "partial", "notes": "Optional upload frame idle and independent total deadline. HTTP wire send-idle parity remains open."}
           - {"name": "proxy_set_body", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_TAKE1"]}
           - {"name": "proxy_set_header", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_TAKE2"], "status": "partial", "notes": "Static replacements and removals after hop filtering. An unset nested policy inherits and the literal migration preview resolves request and response policies independently. Dynamic values and proxy-owned protocol edits remain outside the shared subset."}
-          - {"name": "proxy_socket_keepalive", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_FLAG"]}
-          - {"name": "proxy_ssl_certificate", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_TAKE1"], "status": "partial", "notes": "One explicit client certificate chain per TLS-enabled upstream."}
+          - {"name": "proxy_socket_keepalive", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_FLAG"], "status": "partial", "notes": "The compiled upstream socket policy sets SO_KEEPALIVE on newly connected TCP sockets. Release qualification is tracked separately."}
+          - {"name": "proxy_ssl_certificate", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_TAKE1"], "status": "partial", "notes": "Optional static PEM client certificate for upstream authentication."}
           - {"name": "proxy_ssl_certificate_cache", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_TAKE123"]}
-          - {"name": "proxy_ssl_certificate_key", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_TAKE1"], "status": "partial", "notes": "One explicit client private key per TLS-enabled upstream."}
-          - {"name": "proxy_ssl_ciphers", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_TAKE1"]}
+          - {"name": "proxy_ssl_certificate_key", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_TAKE1"], "status": "partial", "notes": "Static PEM private key for optional upstream client authentication."}
+          - {"name": "proxy_ssl_ciphers", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_TAKE1"], "status": "partial", "notes": "Provider-supported IANA suite allowlist. OpenSSL expressions remain unavailable."}
           - {"name": "proxy_ssl_conf_command", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_TAKE2"]}
           - {"name": "proxy_ssl_crl", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_TAKE1"]}
-          - {"name": "proxy_ssl_name", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_TAKE1"], "status": "partial", "notes": "Explicit upstream TLS name."}
+          - {"name": "proxy_ssl_name", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_TAKE1"], "status": "partial", "notes": "Configured identity for verifying a typed TLS upstream."}
           - {"name": "proxy_ssl_password_file", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_TAKE1"]}
-          - {"name": "proxy_ssl_protocols", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_1MORE"], "status": "partial", "notes": "TLS 1.2 and 1.3 selection per TLS-enabled upstream."}
-          - {"name": "proxy_ssl_server_name", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_FLAG"], "status": "partial", "notes": "Upstream TLS send_sni controls ClientHello DNS name transmission. Explicit on and off match the verified HTTP fixtures. Cauce defaults to sending SNI, verifies the configured name in either mode, and places this setting on the endpoint."}
-          - {"name": "proxy_ssl_session_reuse", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_FLAG"], "status": "partial", "notes": "Enable or disable rustls session resumption per TLS-enabled upstream."}
-          - {"name": "proxy_ssl_trusted_certificate", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_TAKE1"], "status": "partial", "notes": "One explicit CA bundle per TLS-enabled upstream."}
-          - {"name": "proxy_ssl_verify", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_FLAG"], "status": "partial", "notes": "Configured upstream TLS always verifies peer identity and chain."}
+          - {"name": "proxy_ssl_protocols", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_1MORE"], "status": "partial", "notes": "Shared rustls TLS 1.2 and 1.3 policies on verified upstream connections."}
+          - {"name": "proxy_ssl_server_name", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_FLAG"], "status": "partial", "notes": "Configurable SNI enabled by default. Hostname verification remains mandatory."}
+          - {"name": "proxy_ssl_session_reuse", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_FLAG"], "status": "partial", "notes": "Portable enable and disable of rustls upstream resumption."}
+          - {"name": "proxy_ssl_trusted_certificate", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_TAKE1"], "status": "partial", "notes": "Required explicit PEM roots for verified upstream TLS."}
+          - {"name": "proxy_ssl_verify", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_FLAG"], "status": "partial", "notes": "Certificate and hostname verification are mandatory on encrypted upstreams."}
           - {"name": "proxy_ssl_verify_depth", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_TAKE1"]}
           - {"name": "proxy_store", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_TAKE1"]}
           - {"name": "proxy_store_access", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_TAKE123"]}
@@ -789,11 +795,12 @@ modules:
         type: NGX_HTTP_MODULE
         directives: []
   ngx_http_random_index_module:
+    coverage: {"status": "partial", "notes": "Opt-in confined random directory index with internal reselection."}
     definitions:
       - source: src/http/modules/ngx_http_random_index_module.c
         type: NGX_HTTP_MODULE
         directives:
-          - {"name": "random_index", "flags": ["NGX_HTTP_LOC_CONF", "NGX_CONF_FLAG"]}
+          - {"name": "random_index", "flags": ["NGX_HTTP_LOC_CONF", "NGX_CONF_FLAG"], "status": "partial", "notes": "Location-local bounded random selection among eligible direct files. Cauce excludes symbolic links."}
   ngx_http_range_body_filter_module:
     coverage: {"status": "partial", "notes": "Bounded single and multipart range streaming from validated descriptors."}
     definitions:
@@ -824,15 +831,15 @@ modules:
           - {"name": "referer_hash_max_size", "flags": ["NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_TAKE1"]}
           - {"name": "valid_referers", "flags": ["NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_1MORE"]}
   ngx_http_rewrite_module:
-    coverage: {"status": "partial", "notes": "Bounded per-route actions with numbered Rust byte-regex captures."}
+    coverage: {"status": "partial", "notes": "Typed server-before-location rewrite and finite internal/named navigation. Origin-relative request expressions and PCRE2 capture substitution."}
     definitions:
       - source: src/http/modules/ngx_http_rewrite_module.c
         type: NGX_HTTP_MODULE
         directives:
           - {"name": "break", "flags": ["NGX_HTTP_SRV_CONF", "NGX_HTTP_SIF_CONF", "NGX_HTTP_LOC_CONF", "NGX_HTTP_LIF_CONF", "NGX_CONF_NOARGS"]}
           - {"name": "if", "flags": ["NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_BLOCK", "NGX_CONF_1MORE"]}
-          - {"name": "return", "flags": ["NGX_HTTP_SRV_CONF", "NGX_HTTP_SIF_CONF", "NGX_HTTP_LOC_CONF", "NGX_HTTP_LIF_CONF", "NGX_CONF_TAKE12"], "status": "partial", "notes": "Origin-relative redirect statuses 301, 302, 303, 307 and 308. General body/status functions differ."}
-          - {"name": "rewrite", "flags": ["NGX_HTTP_SRV_CONF", "NGX_HTTP_SIF_CONF", "NGX_HTTP_LOC_CONF", "NGX_HTTP_LIF_CONF", "NGX_CONF_TAKE23"], "status": "partial", "notes": "Internal reselection with query preservation or replacement. Nested, PCRE-only, contextual and flag semantics differ."}
+          - {"name": "return", "flags": ["NGX_HTTP_SRV_CONF", "NGX_HTTP_SIF_CONF", "NGX_HTTP_LOC_CONF", "NGX_HTTP_LIF_CONF", "NGX_CONF_TAKE12"], "status": "partial", "notes": "Direct status/body expressions and origin-relative redirects. Status 444, arbitrary redirect targets, contextual syntax and error response semantics differ."}
+          - {"name": "rewrite", "flags": ["NGX_HTTP_SRV_CONF", "NGX_HTTP_SIF_CONF", "NGX_HTTP_LOC_CONF", "NGX_HTTP_LIF_CONF", "NGX_CONF_TAKE23"], "status": "partial", "notes": "Server and location reselection with query preservation or replacement. PCRE2 route captures feed typed substitutions. Ordered directive chains, break, conditional context and full flags differ."}
           - {"name": "rewrite_log", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_SIF_CONF", "NGX_HTTP_LOC_CONF", "NGX_HTTP_LIF_CONF", "NGX_CONF_FLAG"]}
           - {"name": "set", "flags": ["NGX_HTTP_SRV_CONF", "NGX_HTTP_SIF_CONF", "NGX_HTTP_LOC_CONF", "NGX_HTTP_LIF_CONF", "NGX_CONF_TAKE2"]}
           - {"name": "uninitialized_variable_warn", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_SIF_CONF", "NGX_HTTP_LOC_CONF", "NGX_HTTP_LIF_CONF", "NGX_CONF_FLAG"]}
@@ -843,8 +850,8 @@ modules:
         type: NGX_HTTP_MODULE
         directives:
           - {"name": "scgi_bind", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_TAKE12"]}
-          - {"name": "scgi_buffer_size", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_TAKE1"]}
-          - {"name": "scgi_buffering", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_FLAG"]}
+          - {"name": "scgi_buffer_size", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_TAKE1"], "status": "partial", "notes": "Independently inherited decoded response header cap. Reference raw preread buffer and progressive commitment remain distinct."}
+          - {"name": "scgi_buffering", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_FLAG"], "status": "partial", "notes": "Opt-in complete capture with bounded memory and anonymous disk spill. NGINX can send data concurrently with buffering."}
           - {"name": "scgi_buffers", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_TAKE2"]}
           - {"name": "scgi_busy_buffers_size", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_TAKE1"]}
           - {"name": "scgi_cache", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_TAKE1"]}
@@ -858,12 +865,12 @@ modules:
           - {"name": "scgi_cache_methods", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_1MORE"]}
           - {"name": "scgi_cache_min_uses", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_TAKE1"]}
           - {"name": "scgi_cache_path", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_CONF_2MORE"]}
-          - {"name": "scgi_cache_revalidate", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_FLAG"]}
+          - {"name": "scgi_cache_revalidate", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_FLAG"], "status": "partial", "notes": "Inherited explicit on/off. Expired origin entries can send both stored validators or fetch unconditionally. Native cache admission and metadata safety remain active."}
           - {"name": "scgi_cache_use_stale", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_1MORE"]}
           - {"name": "scgi_cache_valid", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_1MORE"]}
-          - {"name": "scgi_connect_timeout", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_TAKE1"]}
+          - {"name": "scgi_connect_timeout", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_TAKE1"], "status": "partial", "notes": "Scoped TCP or Unix connection timeout. DNS uses a separate budget and stock defaults differ."}
           - {"name": "scgi_force_ranges", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_FLAG"]}
-          - {"name": "scgi_hide_header", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_TAKE1"]}
+          - {"name": "scgi_hide_header", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_TAKE1"], "status": "partial", "notes": "Inherited upstream response visibility policy with pinned adapter defaults, case-insensitive names and repeated-field preservation. Protected headers, trailers and complete lifecycle qualification remain open."}
           - {"name": "scgi_ignore_client_abort", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_FLAG"]}
           - {"name": "scgi_ignore_headers", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_1MORE"]}
           - {"name": "scgi_intercept_errors", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_FLAG"]}
@@ -875,13 +882,13 @@ modules:
           - {"name": "scgi_no_cache", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_1MORE"]}
           - {"name": "scgi_param", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_TAKE23"], "status": "partial", "notes": "Fixed gateway environment including CONTENT_LENGTH and SCGI."}
           - {"name": "scgi_pass", "flags": ["NGX_HTTP_LOC_CONF", "NGX_HTTP_LIF_CONF", "NGX_CONF_TAKE1"], "status": "partial", "notes": "Literal typed TCP and Unix SCGI endpoints."}
-          - {"name": "scgi_pass_header", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_TAKE1"]}
+          - {"name": "scgi_pass_header", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_TAKE1"], "status": "partial", "notes": "Inherited upstream response visibility policy with pinned adapter defaults, case-insensitive names and repeated-field preservation. Protected headers, trailers and complete lifecycle qualification remain open."}
           - {"name": "scgi_pass_request_body", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_FLAG"]}
           - {"name": "scgi_pass_request_headers", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_FLAG"]}
-          - {"name": "scgi_read_timeout", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_TAKE1"]}
-          - {"name": "scgi_request_buffering", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_FLAG"], "status": "partial", "notes": "Bounded memory buffering or known-length streaming."}
-          - {"name": "scgi_send_timeout", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_TAKE1"]}
-          - {"name": "scgi_socket_keepalive", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_FLAG"]}
+          - {"name": "scgi_read_timeout", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_TAKE1"], "status": "partial", "notes": "Scoped wire read inactivity during headers and body. Process caps, stock defaults and NGINX event timer behavior differ."}
+          - {"name": "scgi_request_buffering", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_FLAG"], "status": "partial", "notes": "Shared in-memory or disk-backed complete capture, or independently bounded streaming where the wire protocol permits."}
+          - {"name": "scgi_send_timeout", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_TAKE1"], "status": "partial", "notes": "Scoped wire write inactivity for request headers and body. Process caps and stock defaults differ."}
+          - {"name": "scgi_socket_keepalive", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_FLAG"], "status": "partial", "notes": "The compiled upstream socket policy sets SO_KEEPALIVE on newly connected TCP sockets. Release qualification is tracked separately."}
           - {"name": "scgi_store", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_TAKE1"]}
           - {"name": "scgi_store_access", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_TAKE123"]}
           - {"name": "scgi_temp_file_write_size", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_TAKE1"]}
@@ -907,17 +914,18 @@ modules:
         directives:
           - {"name": "split_clients", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_CONF_BLOCK", "NGX_CONF_TAKE2"]}
   ngx_http_ssi_filter_module:
+    coverage: {"status": "partial", "notes": "Bounded incremental set, escaped echo and explicitly admitted local virtual includes."}
     definitions:
       - source: src/http/modules/ngx_http_ssi_filter_module.c
         type: NGX_HTTP_MODULE
         directives:
-          - {"name": "ssi", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_HTTP_LIF_CONF", "NGX_CONF_FLAG"]}
+          - {"name": "ssi", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_HTTP_LIF_CONF", "NGX_CONF_FLAG"], "status": "partial", "notes": "Opt-in incremental SSI parsing, bounded commands and explicitly admitted local targets."}
           - {"name": "ssi_ignore_recycled_buffers", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_FLAG"]}
-          - {"name": "ssi_last_modified", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_FLAG"]}
+          - {"name": "ssi_last_modified", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_FLAG"], "status": "partial", "notes": "Timestamp and weak ETag policy for bounded SSI output."}
           - {"name": "ssi_min_file_chunk", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_TAKE1"]}
-          - {"name": "ssi_silent_errors", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_FLAG"]}
-          - {"name": "ssi_types", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_1MORE"]}
-          - {"name": "ssi_value_length", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_TAKE1"]}
+          - {"name": "ssi_silent_errors", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_FLAG"], "status": "partial", "notes": "Configured suppression of bounded SSI command error text."}
+          - {"name": "ssi_types", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_1MORE"], "status": "partial", "notes": "Inherited media selection for identity-coded SSI."}
+          - {"name": "ssi_value_length", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_TAKE1"], "status": "partial", "notes": "Bounded per-value byte limit with an explicit native maximum."}
   ngx_http_ssl_module:
     coverage: {"status": "partial", "notes": "Inbound TLS 1.2/1.3 via rustls with exact SNI certificates, a default certificate, and listener-wide client authentication."}
     definitions:
@@ -929,8 +937,8 @@ modules:
           - {"name": "ssl_certificate_cache", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_CONF_TAKE123"]}
           - {"name": "ssl_certificate_compression", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_CONF_FLAG"]}
           - {"name": "ssl_certificate_key", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_CONF_TAKE1"], "status": "partial", "notes": "One PEM private key per configured certificate chain."}
-          - {"name": "ssl_ciphers", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_CONF_TAKE1"]}
-          - {"name": "ssl_client_certificate", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_CONF_TAKE1"], "status": "partial", "notes": "One strict client trust bundle for the data listener."}
+          - {"name": "ssl_ciphers", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_CONF_TAKE1"], "status": "partial", "notes": "Explicit provider-supported IANA allowlist. OpenSSL cipher expressions remain unavailable."}
+          - {"name": "ssl_client_certificate", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_CONF_TAKE1"], "status": "partial", "notes": "Explicit PEM roots for mandatory client certificate verification."}
           - {"name": "ssl_conf_command", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_CONF_TAKE2"]}
           - {"name": "ssl_crl", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_CONF_TAKE1"]}
           - {"name": "ssl_dhparam", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_CONF_TAKE1"]}
@@ -942,18 +950,18 @@ modules:
           - {"name": "ssl_ocsp_responder", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_CONF_TAKE1"]}
           - {"name": "ssl_password_file", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_CONF_TAKE1"]}
           - {"name": "ssl_prefer_server_ciphers", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_CONF_FLAG"]}
-          - {"name": "ssl_protocols", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_CONF_1MORE"], "status": "partial", "notes": "TLS 1.2 and 1.3 selection at the data listener."}
+          - {"name": "ssl_protocols", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_CONF_1MORE"], "status": "partial", "notes": "Shared rustls TLS 1.2 and 1.3 policy. Legacy SSL and TLS versions remain unavailable."}
           - {"name": "ssl_reject_handshake", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_CONF_FLAG"]}
-          - {"name": "ssl_session_cache", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_CONF_TAKE12"], "status": "partial", "notes": "Enable or disable rustls session resumption. Cache sizing and external sharing differ."}
+          - {"name": "ssl_session_cache", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_CONF_TAKE12"], "status": "partial", "notes": "Portable resumption control with generation-local state. Cache sizing and zones differ."}
           - {"name": "ssl_session_ticket_key", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_CONF_TAKE1"]}
-          - {"name": "ssl_session_tickets", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_CONF_FLAG"]}
+          - {"name": "ssl_session_tickets", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_CONF_FLAG"], "status": "partial", "notes": "Rustls resumption control includes ticket issuance. OpenSSL ticket layout and keys differ."}
           - {"name": "ssl_session_timeout", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_CONF_TAKE1"]}
           - {"name": "ssl_stapling", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_CONF_FLAG"]}
           - {"name": "ssl_stapling_file", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_CONF_TAKE1"]}
           - {"name": "ssl_stapling_responder", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_CONF_TAKE1"]}
           - {"name": "ssl_stapling_verify", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_CONF_FLAG"]}
           - {"name": "ssl_trusted_certificate", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_CONF_TAKE1"]}
-          - {"name": "ssl_verify_client", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_CONF_TAKE1"], "status": "partial", "notes": "Require a client certificate on the TLS listener when a client CA bundle is configured."}
+          - {"name": "ssl_verify_client", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_CONF_TAKE1"], "status": "partial", "notes": "Explicit trust store requires authenticated client certificates. Optional and permissive modes remain open."}
           - {"name": "ssl_verify_depth", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_CONF_TAKE1"]}
   ngx_http_static_module:
     coverage: {"status": "partial", "notes": "Descriptor-confined GET and HEAD, MIME metadata, weak ETags and bounded streaming."}
@@ -969,21 +977,22 @@ modules:
         directives:
           - {"name": "stub_status", "flags": ["NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_NOARGS", "NGX_CONF_TAKE1"]}
   ngx_http_sub_filter_module:
+    coverage: {"status": "partial", "notes": "Bounded streaming substitutions with compiled matching and response expressions."}
     definitions:
       - source: src/http/modules/ngx_http_sub_filter_module.c
         type: NGX_HTTP_MODULE
         directives:
-          - {"name": "sub_filter", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_TAKE2"]}
-          - {"name": "sub_filter_last_modified", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_FLAG"]}
-          - {"name": "sub_filter_once", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_FLAG"]}
-          - {"name": "sub_filter_types", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_1MORE"]}
+          - {"name": "sub_filter", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_TAKE2"], "status": "partial", "notes": "ASCII-case-insensitive streaming substitution, split-frame matches and bounded output."}
+          - {"name": "sub_filter_last_modified", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_FLAG"], "status": "partial", "notes": "Optional timestamp preservation with a weak representation validator."}
+          - {"name": "sub_filter_once", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_FLAG"], "status": "partial", "notes": "First matching occurrence per rule or repeated substitution."}
+          - {"name": "sub_filter_types", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_1MORE"], "status": "partial", "notes": "Inherited media selection for identity-coded eligible responses."}
   ngx_http_try_files_module:
     coverage: {"status": "partial", "notes": "Bounded static $uri, $uri/ and relative candidates."}
     definitions:
       - source: src/http/modules/ngx_http_try_files_module.c
         type: NGX_HTTP_MODULE
         directives:
-          - {"name": "try_files", "flags": ["NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_2MORE"], "status": "partial", "notes": "Shared literal candidates and =404 subset. Other statuses, scripts and cross-route fallback differ."}
+          - {"name": "try_files", "flags": ["NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_2MORE"], "status": "partial", "notes": "Ordered bounded literal and compiled candidates with terminal same-authority URI, named location or numeric status. Earlier filesystem and alias differences remain."}
   ngx_http_upstream_hash_module:
     definitions:
       - source: src/http/modules/ngx_http_upstream_hash_module.c
@@ -1060,8 +1069,8 @@ modules:
         type: NGX_HTTP_MODULE
         directives:
           - {"name": "uwsgi_bind", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_TAKE12"]}
-          - {"name": "uwsgi_buffer_size", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_TAKE1"]}
-          - {"name": "uwsgi_buffering", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_FLAG"]}
+          - {"name": "uwsgi_buffer_size", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_TAKE1"], "status": "partial", "notes": "Independently inherited decoded response header cap. Reference raw preread buffer and progressive commitment remain distinct."}
+          - {"name": "uwsgi_buffering", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_FLAG"], "status": "partial", "notes": "Opt-in complete capture with bounded memory and anonymous disk spill. NGINX can send data concurrently with buffering."}
           - {"name": "uwsgi_buffers", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_TAKE2"]}
           - {"name": "uwsgi_busy_buffers_size", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_TAKE1"]}
           - {"name": "uwsgi_cache", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_TAKE1"]}
@@ -1075,12 +1084,12 @@ modules:
           - {"name": "uwsgi_cache_methods", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_1MORE"]}
           - {"name": "uwsgi_cache_min_uses", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_TAKE1"]}
           - {"name": "uwsgi_cache_path", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_CONF_2MORE"]}
-          - {"name": "uwsgi_cache_revalidate", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_FLAG"]}
+          - {"name": "uwsgi_cache_revalidate", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_FLAG"], "status": "partial", "notes": "Inherited explicit on/off. Expired origin entries can send both stored validators or fetch unconditionally. Native cache admission and metadata safety remain active."}
           - {"name": "uwsgi_cache_use_stale", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_1MORE"]}
           - {"name": "uwsgi_cache_valid", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_1MORE"]}
-          - {"name": "uwsgi_connect_timeout", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_TAKE1"]}
+          - {"name": "uwsgi_connect_timeout", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_TAKE1"], "status": "partial", "notes": "Scoped TCP or Unix connection timeout. DNS uses a separate budget and stock defaults differ."}
           - {"name": "uwsgi_force_ranges", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_FLAG"]}
-          - {"name": "uwsgi_hide_header", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_TAKE1"]}
+          - {"name": "uwsgi_hide_header", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_TAKE1"], "status": "partial", "notes": "Inherited upstream response visibility policy with pinned adapter defaults, case-insensitive names and repeated-field preservation. Protected headers, trailers and complete lifecycle qualification remain open."}
           - {"name": "uwsgi_ignore_client_abort", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_FLAG"]}
           - {"name": "uwsgi_ignore_headers", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_1MORE"]}
           - {"name": "uwsgi_intercept_errors", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_FLAG"]}
@@ -1093,27 +1102,27 @@ modules:
           - {"name": "uwsgi_next_upstream_tries", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_TAKE1"]}
           - {"name": "uwsgi_no_cache", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_1MORE"]}
           - {"name": "uwsgi_param", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_TAKE23"], "status": "partial", "notes": "Fixed safe gateway environment. Arbitrary variables require manual review."}
-          - {"name": "uwsgi_pass", "flags": ["NGX_HTTP_LOC_CONF", "NGX_HTTP_LIF_CONF", "NGX_CONF_TAKE1"], "status": "partial", "notes": "Literal typed TCP and Unix uWSGI endpoints."}
-          - {"name": "uwsgi_pass_header", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_TAKE1"]}
+          - {"name": "uwsgi_pass", "flags": ["NGX_HTTP_LOC_CONF", "NGX_HTTP_LIF_CONF", "NGX_CONF_TAKE1"], "status": "partial", "notes": "Literal typed TCP and Unix uWSGI endpoints, with optional verified upstream TLS."}
+          - {"name": "uwsgi_pass_header", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_TAKE1"], "status": "partial", "notes": "Inherited upstream response visibility policy with pinned adapter defaults, case-insensitive names and repeated-field preservation. Protected headers, trailers and complete lifecycle qualification remain open."}
           - {"name": "uwsgi_pass_request_body", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_FLAG"]}
           - {"name": "uwsgi_pass_request_headers", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_FLAG"]}
-          - {"name": "uwsgi_read_timeout", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_TAKE1"]}
-          - {"name": "uwsgi_request_buffering", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_FLAG"], "status": "partial", "notes": "Bounded memory buffering or known-length streaming."}
-          - {"name": "uwsgi_send_timeout", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_TAKE1"]}
-          - {"name": "uwsgi_socket_keepalive", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_FLAG"]}
-          - {"name": "uwsgi_ssl_certificate", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_TAKE1"]}
+          - {"name": "uwsgi_read_timeout", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_TAKE1"], "status": "partial", "notes": "Scoped wire read inactivity during headers and body. Process caps, stock defaults and NGINX event timer behavior differ."}
+          - {"name": "uwsgi_request_buffering", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_FLAG"], "status": "partial", "notes": "Shared in-memory or disk-backed complete capture, or independently bounded streaming where the wire protocol permits."}
+          - {"name": "uwsgi_send_timeout", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_TAKE1"], "status": "partial", "notes": "Scoped wire write inactivity for request headers and body. Process caps and stock defaults differ."}
+          - {"name": "uwsgi_socket_keepalive", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_FLAG"], "status": "partial", "notes": "The compiled upstream socket policy sets SO_KEEPALIVE on newly connected TCP sockets. Release qualification is tracked separately."}
+          - {"name": "uwsgi_ssl_certificate", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_TAKE1"], "status": "partial", "notes": "Optional static PEM client certificate for upstream authentication."}
           - {"name": "uwsgi_ssl_certificate_cache", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_TAKE123"]}
-          - {"name": "uwsgi_ssl_certificate_key", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_TAKE1"]}
-          - {"name": "uwsgi_ssl_ciphers", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_TAKE1"]}
+          - {"name": "uwsgi_ssl_certificate_key", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_TAKE1"], "status": "partial", "notes": "Static PEM private key for optional upstream client authentication."}
+          - {"name": "uwsgi_ssl_ciphers", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_TAKE1"], "status": "partial", "notes": "Provider-supported IANA suite allowlist. OpenSSL expressions remain unavailable."}
           - {"name": "uwsgi_ssl_conf_command", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_TAKE2"]}
           - {"name": "uwsgi_ssl_crl", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_TAKE1"]}
-          - {"name": "uwsgi_ssl_name", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_TAKE1"]}
+          - {"name": "uwsgi_ssl_name", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_TAKE1"], "status": "partial", "notes": "Configured identity for verifying a typed TLS upstream."}
           - {"name": "uwsgi_ssl_password_file", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_TAKE1"]}
-          - {"name": "uwsgi_ssl_protocols", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_1MORE"]}
-          - {"name": "uwsgi_ssl_server_name", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_FLAG"]}
-          - {"name": "uwsgi_ssl_session_reuse", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_FLAG"]}
-          - {"name": "uwsgi_ssl_trusted_certificate", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_TAKE1"]}
-          - {"name": "uwsgi_ssl_verify", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_FLAG"]}
+          - {"name": "uwsgi_ssl_protocols", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_1MORE"], "status": "partial", "notes": "Shared rustls TLS 1.2 and 1.3 policies on verified upstream connections."}
+          - {"name": "uwsgi_ssl_server_name", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_FLAG"], "status": "partial", "notes": "Configurable SNI enabled by default. Hostname verification remains mandatory."}
+          - {"name": "uwsgi_ssl_session_reuse", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_FLAG"], "status": "partial", "notes": "Portable enable and disable of rustls upstream resumption."}
+          - {"name": "uwsgi_ssl_trusted_certificate", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_TAKE1"], "status": "partial", "notes": "Required explicit PEM roots for verified upstream TLS."}
+          - {"name": "uwsgi_ssl_verify", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_FLAG"], "status": "partial", "notes": "Certificate and hostname verification are mandatory on encrypted upstreams."}
           - {"name": "uwsgi_ssl_verify_depth", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_TAKE1"]}
           - {"name": "uwsgi_store", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_TAKE1"]}
           - {"name": "uwsgi_store_access", "flags": ["NGX_HTTP_MAIN_CONF", "NGX_HTTP_SRV_CONF", "NGX_HTTP_LOC_CONF", "NGX_CONF_TAKE123"]}
@@ -1202,7 +1211,7 @@ modules:
       - source: src/mail/ngx_mail_auth_http_module.c
         type: NGX_MAIL_MODULE
         directives:
-          - {"name": "auth_http", "flags": ["NGX_MAIL_MAIN_CONF", "NGX_MAIL_SRV_CONF", "NGX_CONF_TAKE1"], "status": "partial", "notes": "HTTP/1.0 GET, credential and connection headers, status and backend selection. Credential replacement and Auth-Wait remain open."}
+          - {"name": "auth_http", "flags": ["NGX_MAIL_MAIN_CONF", "NGX_MAIL_SRV_CONF", "NGX_CONF_TAKE1"], "status": "partial", "notes": "HTTP/1.0 GET, allowlisted backend selection, bounded WAIT polling and validated credential overrides."}
           - {"name": "auth_http_header", "flags": ["NGX_MAIL_MAIN_CONF", "NGX_MAIL_SRV_CONF", "NGX_CONF_TAKE2"]}
           - {"name": "auth_http_pass_client_cert", "flags": ["NGX_MAIL_MAIN_CONF", "NGX_MAIL_SRV_CONF", "NGX_CONF_FLAG"]}
           - {"name": "auth_http_timeout", "flags": ["NGX_MAIL_MAIN_CONF", "NGX_MAIL_SRV_CONF", "NGX_CONF_TAKE1"], "status": "partial", "notes": "Absolute authentication deadline covering the service and other negotiation stages."}
@@ -1213,13 +1222,13 @@ modules:
         type: NGX_MAIL_MODULE
         directives:
           - {"name": "error_log", "flags": ["NGX_MAIL_MAIN_CONF", "NGX_MAIL_SRV_CONF", "NGX_CONF_1MORE"]}
-          - {"name": "listen", "flags": ["NGX_MAIL_SRV_CONF", "NGX_CONF_1MORE"], "status": "partial", "notes": "Literal IP TCP socket, static listener topology."}
+          - {"name": "listen", "flags": ["NGX_MAIL_SRV_CONF", "NGX_CONF_1MORE"], "status": "partial", "notes": "Literal IP TCP socket with retained-binding policy and certificate reload."}
           - {"name": "max_errors", "flags": ["NGX_MAIL_MAIN_CONF", "NGX_MAIL_SRV_CONF", "NGX_CONF_TAKE1"]}
           - {"name": "protocol", "flags": ["NGX_MAIL_SRV_CONF", "NGX_CONF_TAKE1"], "status": "partial", "notes": "SMTP submission, IMAP and POP3 on dedicated TCP sockets."}
           - {"name": "resolver", "flags": ["NGX_MAIL_MAIN_CONF", "NGX_MAIL_SRV_CONF", "NGX_CONF_1MORE"]}
           - {"name": "resolver_timeout", "flags": ["NGX_MAIL_MAIN_CONF", "NGX_MAIL_SRV_CONF", "NGX_CONF_TAKE1"]}
           - {"name": "server", "flags": ["NGX_MAIL_MAIN_CONF", "NGX_CONF_BLOCK", "NGX_CONF_NOARGS"]}
-          - {"name": "server_name", "flags": ["NGX_MAIL_MAIN_CONF", "NGX_MAIL_SRV_CONF", "NGX_CONF_TAKE1"]}
+          - {"name": "server_name", "flags": ["NGX_MAIL_MAIN_CONF", "NGX_MAIL_SRV_CONF", "NGX_CONF_TAKE1"], "status": "partial", "notes": "Inherited validated SMTP greeting and EHLO identity with listener override."}
           - {"name": "timeout", "flags": ["NGX_MAIL_MAIN_CONF", "NGX_MAIL_SRV_CONF", "NGX_CONF_TAKE1"], "status": "partial", "notes": "Independent authentication, relay idle and absolute session limits."}
   ngx_mail_imap_module:
     coverage: {"status": "partial", "notes": "IMAP STARTTLS, LOGIN, SASL PLAIN and authenticated relay against Dovecot."}
@@ -1228,7 +1237,7 @@ modules:
         type: NGX_MAIL_MODULE
         directives:
           - {"name": "imap_auth", "flags": ["NGX_MAIL_MAIN_CONF", "NGX_MAIL_SRV_CONF", "NGX_CONF_1MORE"], "status": "partial", "notes": "LOGIN and SASL PLAIN."}
-          - {"name": "imap_capabilities", "flags": ["NGX_MAIL_MAIN_CONF", "NGX_MAIL_SRV_CONF", "NGX_CONF_1MORE"]}
+          - {"name": "imap_capabilities", "flags": ["NGX_MAIL_MAIN_CONF", "NGX_MAIL_SRV_CONF", "NGX_CONF_1MORE"], "status": "partial", "notes": "Generated CAPABILITY reflecting STARTTLS, LOGINDISABLED and enabled SASL."}
           - {"name": "imap_client_buffer", "flags": ["NGX_MAIL_MAIN_CONF", "NGX_MAIL_SRV_CONF", "NGX_CONF_TAKE1"]}
   ngx_mail_module:
     definitions:
@@ -1243,9 +1252,9 @@ modules:
         type: NGX_MAIL_MODULE
         directives:
           - {"name": "pop3_auth", "flags": ["NGX_MAIL_MAIN_CONF", "NGX_MAIL_SRV_CONF", "NGX_CONF_1MORE"], "status": "partial", "notes": "TLS-gated USER/PASS. APOP and CRAM-MD5 remain open."}
-          - {"name": "pop3_capabilities", "flags": ["NGX_MAIL_MAIN_CONF", "NGX_MAIL_SRV_CONF", "NGX_CONF_1MORE"]}
+          - {"name": "pop3_capabilities", "flags": ["NGX_MAIL_MAIN_CONF", "NGX_MAIL_SRV_CONF", "NGX_CONF_1MORE"], "status": "partial", "notes": "Generated CAPA advertises STLS before TLS and USER afterward."}
   ngx_mail_proxy_module:
-    coverage: {"status": "partial", "notes": "Dedicated backend login, verified optional implicit upstream TLS and relay."}
+    coverage: {"status": "partial", "notes": "Dedicated backend login and relay with native verified implicit TLS or STARTTLS/STLS."}
     definitions:
       - source: src/mail/ngx_mail_proxy_module.c
         type: NGX_MAIL_MODULE
@@ -1270,7 +1279,7 @@ modules:
         type: NGX_MAIL_MODULE
         directives:
           - {"name": "smtp_auth", "flags": ["NGX_MAIL_MAIN_CONF", "NGX_MAIL_SRV_CONF", "NGX_CONF_1MORE"], "status": "partial", "notes": "PLAIN and LOGIN for authenticated submission."}
-          - {"name": "smtp_capabilities", "flags": ["NGX_MAIL_MAIN_CONF", "NGX_MAIL_SRV_CONF", "NGX_CONF_1MORE"]}
+          - {"name": "smtp_capabilities", "flags": ["NGX_MAIL_MAIN_CONF", "NGX_MAIL_SRV_CONF", "NGX_CONF_1MORE"], "status": "partial", "notes": "Generated STARTTLS and AUTH reflecting TLS policy. Arbitrary advertised tokens remain open."}
           - {"name": "smtp_client_buffer", "flags": ["NGX_MAIL_MAIN_CONF", "NGX_MAIL_SRV_CONF", "NGX_CONF_TAKE1"]}
           - {"name": "smtp_greeting_delay", "flags": ["NGX_MAIL_MAIN_CONF", "NGX_MAIL_SRV_CONF", "NGX_CONF_TAKE1"]}
   ngx_mail_ssl_module:
@@ -1279,24 +1288,24 @@ modules:
       - source: src/mail/ngx_mail_ssl_module.c
         type: NGX_MAIL_MODULE
         directives:
-          - {"name": "ssl_certificate", "flags": ["NGX_MAIL_MAIN_CONF", "NGX_MAIL_SRV_CONF", "NGX_CONF_TAKE1"], "status": "partial", "notes": "Default and named PEM certificates with restart lifecycle."}
+          - {"name": "ssl_certificate", "flags": ["NGX_MAIL_MAIN_CONF", "NGX_MAIL_SRV_CONF", "NGX_CONF_TAKE1"], "status": "partial", "notes": "Default and named PEM certificates with inherited policy and retained-listener rotation."}
           - {"name": "ssl_certificate_compression", "flags": ["NGX_MAIL_MAIN_CONF", "NGX_MAIL_SRV_CONF", "NGX_CONF_FLAG"]}
           - {"name": "ssl_certificate_key", "flags": ["NGX_MAIL_MAIN_CONF", "NGX_MAIL_SRV_CONF", "NGX_CONF_TAKE1"], "status": "partial", "notes": "Default and named PEM private keys."}
-          - {"name": "ssl_ciphers", "flags": ["NGX_MAIL_MAIN_CONF", "NGX_MAIL_SRV_CONF", "NGX_CONF_TAKE1"]}
-          - {"name": "ssl_client_certificate", "flags": ["NGX_MAIL_MAIN_CONF", "NGX_MAIL_SRV_CONF", "NGX_CONF_TAKE1"]}
+          - {"name": "ssl_ciphers", "flags": ["NGX_MAIL_MAIN_CONF", "NGX_MAIL_SRV_CONF", "NGX_CONF_TAKE1"], "status": "partial", "notes": "Explicit provider-supported IANA allowlist. OpenSSL cipher expressions remain unavailable."}
+          - {"name": "ssl_client_certificate", "flags": ["NGX_MAIL_MAIN_CONF", "NGX_MAIL_SRV_CONF", "NGX_CONF_TAKE1"], "status": "partial", "notes": "Explicit PEM roots for mandatory client certificate verification."}
           - {"name": "ssl_conf_command", "flags": ["NGX_MAIL_MAIN_CONF", "NGX_MAIL_SRV_CONF", "NGX_CONF_TAKE2"]}
           - {"name": "ssl_crl", "flags": ["NGX_MAIL_MAIN_CONF", "NGX_MAIL_SRV_CONF", "NGX_CONF_TAKE1"]}
           - {"name": "ssl_dhparam", "flags": ["NGX_MAIL_MAIN_CONF", "NGX_MAIL_SRV_CONF", "NGX_CONF_TAKE1"]}
           - {"name": "ssl_ecdh_curve", "flags": ["NGX_MAIL_MAIN_CONF", "NGX_MAIL_SRV_CONF", "NGX_CONF_TAKE1"]}
           - {"name": "ssl_password_file", "flags": ["NGX_MAIL_MAIN_CONF", "NGX_MAIL_SRV_CONF", "NGX_CONF_TAKE1"]}
           - {"name": "ssl_prefer_server_ciphers", "flags": ["NGX_MAIL_MAIN_CONF", "NGX_MAIL_SRV_CONF", "NGX_CONF_FLAG"]}
-          - {"name": "ssl_protocols", "flags": ["NGX_MAIL_MAIN_CONF", "NGX_MAIL_SRV_CONF", "NGX_CONF_1MORE"], "status": "partial", "notes": "TLS 1.2 and TLS 1.3."}
-          - {"name": "ssl_session_cache", "flags": ["NGX_MAIL_MAIN_CONF", "NGX_MAIL_SRV_CONF", "NGX_CONF_TAKE12"]}
+          - {"name": "ssl_protocols", "flags": ["NGX_MAIL_MAIN_CONF", "NGX_MAIL_SRV_CONF", "NGX_CONF_1MORE"], "status": "partial", "notes": "Shared rustls TLS 1.2 and 1.3 policy. Legacy SSL and TLS versions remain unavailable."}
+          - {"name": "ssl_session_cache", "flags": ["NGX_MAIL_MAIN_CONF", "NGX_MAIL_SRV_CONF", "NGX_CONF_TAKE12"], "status": "partial", "notes": "Portable resumption control with generation-local state. Cache sizing and zones differ."}
           - {"name": "ssl_session_ticket_key", "flags": ["NGX_MAIL_MAIN_CONF", "NGX_MAIL_SRV_CONF", "NGX_CONF_TAKE1"]}
-          - {"name": "ssl_session_tickets", "flags": ["NGX_MAIL_MAIN_CONF", "NGX_MAIL_SRV_CONF", "NGX_CONF_FLAG"]}
+          - {"name": "ssl_session_tickets", "flags": ["NGX_MAIL_MAIN_CONF", "NGX_MAIL_SRV_CONF", "NGX_CONF_FLAG"], "status": "partial", "notes": "Rustls resumption control includes ticket issuance. OpenSSL ticket layout and keys differ."}
           - {"name": "ssl_session_timeout", "flags": ["NGX_MAIL_MAIN_CONF", "NGX_MAIL_SRV_CONF", "NGX_CONF_TAKE1"]}
           - {"name": "ssl_trusted_certificate", "flags": ["NGX_MAIL_MAIN_CONF", "NGX_MAIL_SRV_CONF", "NGX_CONF_TAKE1"]}
-          - {"name": "ssl_verify_client", "flags": ["NGX_MAIL_MAIN_CONF", "NGX_MAIL_SRV_CONF", "NGX_CONF_TAKE1"]}
+          - {"name": "ssl_verify_client", "flags": ["NGX_MAIL_MAIN_CONF", "NGX_MAIL_SRV_CONF", "NGX_CONF_TAKE1"], "status": "partial", "notes": "Explicit trust store requires authenticated client certificates. Optional and permissive modes remain open."}
           - {"name": "ssl_verify_depth", "flags": ["NGX_MAIL_MAIN_CONF", "NGX_MAIL_SRV_CONF", "NGX_CONF_TAKE1"]}
           - {"name": "starttls", "flags": ["NGX_MAIL_MAIN_CONF", "NGX_MAIL_SRV_CONF", "NGX_CONF_TAKE1"], "status": "partial", "notes": "Required SMTP and IMAP STARTTLS or POP3 STLS per listener."}
   ngx_openssl_cache_module:
@@ -1345,12 +1354,13 @@ modules:
         type: NGX_EVENT_MODULE
         directives: []
   ngx_stream_access_module:
+    coverage: {"status": "partial", "notes": "Ordered IP rules on TCP and UDP admission with inherited defaults. Unix ingress remains open."}
     definitions:
       - source: src/stream/ngx_stream_access_module.c
         type: NGX_STREAM_MODULE
         directives:
-          - {"name": "allow", "flags": ["NGX_STREAM_MAIN_CONF", "NGX_STREAM_SRV_CONF", "NGX_CONF_TAKE1"]}
-          - {"name": "deny", "flags": ["NGX_STREAM_MAIN_CONF", "NGX_STREAM_SRV_CONF", "NGX_CONF_TAKE1"]}
+          - {"name": "allow", "flags": ["NGX_STREAM_MAIN_CONF", "NGX_STREAM_SRV_CONF", "NGX_CONF_TAKE1"], "status": "partial", "notes": "Ordered address, CIDR and all rules with stream defaults and listener replacement. Unix ingress remains open."}
+          - {"name": "deny", "flags": ["NGX_STREAM_MAIN_CONF", "NGX_STREAM_SRV_CONF", "NGX_CONF_TAKE1"], "status": "partial", "notes": "Ordered address, CIDR and all rules with stream defaults and listener replacement. Unix ingress remains open."}
   ngx_stream_core_module:
     coverage: {"status": "partial", "notes": "Independent IPv4/IPv6 TCP, UDP and TLS preread listeners. Stream syntax and lifecycle settings differ."}
     definitions:
@@ -1386,28 +1396,31 @@ modules:
           - {"name": "geoip_country", "flags": ["NGX_STREAM_MAIN_CONF", "NGX_CONF_TAKE12"]}
           - {"name": "geoip_org", "flags": ["NGX_STREAM_MAIN_CONF", "NGX_CONF_TAKE12"]}
   ngx_stream_limit_conn_module:
+    coverage: {"status": "partial", "notes": "Shared peer limits across TCP and UDP with retained generation state."}
     definitions:
       - source: src/stream/ngx_stream_limit_conn_module.c
         type: NGX_STREAM_MODULE
         directives:
-          - {"name": "limit_conn", "flags": ["NGX_STREAM_MAIN_CONF", "NGX_STREAM_SRV_CONF", "NGX_CONF_TAKE2"]}
+          - {"name": "limit_conn", "flags": ["NGX_STREAM_MAIN_CONF", "NGX_STREAM_SRV_CONF", "NGX_CONF_TAKE2"], "status": "partial", "notes": "Inherited limits across listeners, cancellation-safe release and retained counters. Native listener caps remain active."}
           - {"name": "limit_conn_dry_run", "flags": ["NGX_STREAM_MAIN_CONF", "NGX_STREAM_SRV_CONF", "NGX_CONF_FLAG"]}
           - {"name": "limit_conn_log_level", "flags": ["NGX_STREAM_MAIN_CONF", "NGX_STREAM_SRV_CONF", "NGX_CONF_TAKE1"]}
-          - {"name": "limit_conn_zone", "flags": ["NGX_STREAM_MAIN_CONF", "NGX_CONF_TAKE2"]}
+          - {"name": "limit_conn_zone", "flags": ["NGX_STREAM_MAIN_CONF", "NGX_CONF_TAKE2"], "status": "partial", "notes": "Named zones keyed by effective peer IP. Shared memory sizing and arbitrary key expressions differ."}
   ngx_stream_log_module:
+    coverage: {"status": "partial", "notes": "Opt-in best-effort TCP and UDP session events with fixed JSON fields and a bounded queue."}
     definitions:
       - source: src/stream/ngx_stream_log_module.c
         type: NGX_STREAM_MODULE
         directives:
-          - {"name": "access_log", "flags": ["NGX_STREAM_MAIN_CONF", "NGX_STREAM_SRV_CONF", "NGX_CONF_1MORE"]}
+          - {"name": "access_log", "flags": ["NGX_STREAM_MAIN_CONF", "NGX_STREAM_SRV_CONF", "NGX_CONF_1MORE"], "status": "partial", "notes": "Inherited session logging to stderr. File output, syslog and conditional logging remain open."}
           - {"name": "log_format", "flags": ["NGX_STREAM_MAIN_CONF", "NGX_CONF_2MORE"]}
           - {"name": "open_log_file_cache", "flags": ["NGX_STREAM_MAIN_CONF", "NGX_STREAM_SRV_CONF", "NGX_CONF_TAKE1234"]}
   ngx_stream_map_module:
+    coverage: {"status": "partial", "notes": "Bounded address-based maps used in Return expressions."}
     definitions:
       - source: src/stream/ngx_stream_map_module.c
         type: NGX_STREAM_MODULE
         directives:
-          - {"name": "map", "flags": ["NGX_STREAM_MAIN_CONF", "NGX_CONF_BLOCK", "NGX_CONF_TAKE2"]}
+          - {"name": "map", "flags": ["NGX_STREAM_MAIN_CONF", "NGX_CONF_BLOCK", "NGX_CONF_TAKE2"], "status": "partial", "notes": "Exact, hostname and ordered regex matches with connection-variable results. Chaining and captures remain open."}
           - {"name": "map_hash_bucket_size", "flags": ["NGX_STREAM_MAIN_CONF", "NGX_CONF_TAKE1"]}
           - {"name": "map_hash_max_size", "flags": ["NGX_STREAM_MAIN_CONF", "NGX_CONF_TAKE1"]}
   ngx_stream_module:
@@ -1428,51 +1441,52 @@ modules:
       - source: src/stream/ngx_stream_proxy_module.c
         type: NGX_STREAM_MODULE
         directives:
-          - {"name": "proxy_bind", "flags": ["NGX_STREAM_MAIN_CONF", "NGX_STREAM_SRV_CONF", "NGX_CONF_TAKE12"]}
+          - {"name": "proxy_bind", "flags": ["NGX_STREAM_MAIN_CONF", "NGX_STREAM_SRV_CONF", "NGX_CONF_TAKE12"], "status": "partial", "notes": "Literal local IP and port for TCP and exclusive UDP sockets. Dynamic and transparent bindings remain open."}
           - {"name": "proxy_buffer_size", "flags": ["NGX_STREAM_MAIN_CONF", "NGX_STREAM_SRV_CONF", "NGX_CONF_TAKE1"], "status": "partial", "notes": "Two bounded configurable TCP buffers and bounded UDP datagrams."}
-          - {"name": "proxy_connect_timeout", "flags": ["NGX_STREAM_MAIN_CONF", "NGX_STREAM_SRV_CONF", "NGX_CONF_TAKE1"], "status": "partial", "notes": "Per-listener TCP connect and preamble deadline."}
-          - {"name": "proxy_download_rate", "flags": ["NGX_STREAM_MAIN_CONF", "NGX_STREAM_SRV_CONF", "NGX_CONF_TAKE1"]}
+          - {"name": "proxy_connect_timeout", "flags": ["NGX_STREAM_MAIN_CONF", "NGX_STREAM_SRV_CONF", "NGX_CONF_TAKE1"], "status": "partial", "notes": "Per-attempt TCP timeout with an explicit retry deadline, or a divided legacy budget."}
+          - {"name": "proxy_download_rate", "flags": ["NGX_STREAM_MAIN_CONF", "NGX_STREAM_SRV_CONF", "NGX_CONF_TAKE1"], "status": "partial", "notes": "Per-session TCP and UDP pacing with monotonic timers."}
           - {"name": "proxy_downstream_buffer", "flags": ["NGX_STREAM_MAIN_CONF", "NGX_STREAM_SRV_CONF", "NGX_CONF_TAKE1"]}
           - {"name": "proxy_half_close", "flags": ["NGX_STREAM_MAIN_CONF", "NGX_STREAM_SRV_CONF", "NGX_CONF_FLAG"], "status": "partial", "notes": "Directional FIN forwarding, enabled for TCP."}
-          - {"name": "proxy_next_upstream", "flags": ["NGX_STREAM_MAIN_CONF", "NGX_STREAM_SRV_CONF", "NGX_CONF_FLAG"]}
-          - {"name": "proxy_next_upstream_timeout", "flags": ["NGX_STREAM_MAIN_CONF", "NGX_STREAM_SRV_CONF", "NGX_CONF_TAKE1"]}
-          - {"name": "proxy_next_upstream_tries", "flags": ["NGX_STREAM_MAIN_CONF", "NGX_STREAM_SRV_CONF", "NGX_CONF_TAKE1"]}
+          - {"name": "proxy_next_upstream", "flags": ["NGX_STREAM_MAIN_CONF", "NGX_STREAM_SRV_CONF", "NGX_CONF_FLAG"], "status": "partial", "notes": "Bounded TCP retries before transmission."}
+          - {"name": "proxy_next_upstream_timeout", "flags": ["NGX_STREAM_MAIN_CONF", "NGX_STREAM_SRV_CONF", "NGX_CONF_TAKE1"], "status": "partial", "notes": "Absolute preconnect deadline which can interrupt a pending attempt."}
+          - {"name": "proxy_next_upstream_tries", "flags": ["NGX_STREAM_MAIN_CONF", "NGX_STREAM_SRV_CONF", "NGX_CONF_TAKE1"], "status": "partial", "notes": "Bounded attempts across distinct primary and backup endpoints."}
           - {"name": "proxy_pass", "flags": ["NGX_STREAM_SRV_CONF", "NGX_CONF_TAKE1"], "status": "partial", "notes": "Configured literal IP groups for TCP and UDP, with Unix endpoints for TCP. Variable destinations remain open."}
           - {"name": "proxy_protocol", "flags": ["NGX_STREAM_MAIN_CONF", "NGX_STREAM_SRV_CONF", "NGX_CONF_FLAG"], "status": "partial", "notes": "Outbound TCP v1 or v2, with optional trusted inbound TCP framing."}
           - {"name": "proxy_requests", "flags": ["NGX_STREAM_MAIN_CONF", "NGX_STREAM_SRV_CONF", "NGX_CONF_TAKE1"]}
-          - {"name": "proxy_responses", "flags": ["NGX_STREAM_MAIN_CONF", "NGX_STREAM_SRV_CONF", "NGX_CONF_TAKE1"]}
+          - {"name": "proxy_responses", "flags": ["NGX_STREAM_MAIN_CONF", "NGX_STREAM_SRV_CONF", "NGX_CONF_TAKE1"], "status": "partial", "notes": "Native UDP packet and byte credits tied to requests. Teardown and accounting semantics differ."}
           - {"name": "proxy_socket_keepalive", "flags": ["NGX_STREAM_MAIN_CONF", "NGX_STREAM_SRV_CONF", "NGX_CONF_FLAG"], "status": "partial", "notes": "Configurable TCP keepalive time for TCP endpoints."}
           - {"name": "proxy_ssl", "flags": ["NGX_STREAM_MAIN_CONF", "NGX_STREAM_SRV_CONF", "NGX_CONF_FLAG"], "status": "partial", "notes": "Verified optional Stream TLS on a TCP upstream group."}
-          - {"name": "proxy_ssl_certificate", "flags": ["NGX_STREAM_MAIN_CONF", "NGX_STREAM_SRV_CONF", "NGX_CONF_TAKE1"], "status": "partial", "notes": "Optional explicit client certificate sent to the upstream."}
+          - {"name": "proxy_ssl_certificate", "flags": ["NGX_STREAM_MAIN_CONF", "NGX_STREAM_SRV_CONF", "NGX_CONF_TAKE1"], "status": "partial", "notes": "Optional static PEM client certificate for upstream authentication."}
           - {"name": "proxy_ssl_certificate_cache", "flags": ["NGX_STREAM_MAIN_CONF", "NGX_STREAM_SRV_CONF", "NGX_CONF_TAKE123"]}
-          - {"name": "proxy_ssl_certificate_key", "flags": ["NGX_STREAM_MAIN_CONF", "NGX_STREAM_SRV_CONF", "NGX_CONF_TAKE1"], "status": "partial", "notes": "Optional explicit private key for upstream authentication."}
-          - {"name": "proxy_ssl_ciphers", "flags": ["NGX_STREAM_MAIN_CONF", "NGX_STREAM_SRV_CONF", "NGX_CONF_TAKE1"]}
+          - {"name": "proxy_ssl_certificate_key", "flags": ["NGX_STREAM_MAIN_CONF", "NGX_STREAM_SRV_CONF", "NGX_CONF_TAKE1"], "status": "partial", "notes": "Static PEM private key for optional upstream client authentication."}
+          - {"name": "proxy_ssl_ciphers", "flags": ["NGX_STREAM_MAIN_CONF", "NGX_STREAM_SRV_CONF", "NGX_CONF_TAKE1"], "status": "partial", "notes": "Provider-supported IANA suite allowlist. OpenSSL expressions remain unavailable."}
           - {"name": "proxy_ssl_conf_command", "flags": ["NGX_STREAM_MAIN_CONF", "NGX_STREAM_SRV_CONF", "NGX_CONF_TAKE2"]}
           - {"name": "proxy_ssl_crl", "flags": ["NGX_STREAM_MAIN_CONF", "NGX_STREAM_SRV_CONF", "NGX_CONF_TAKE1"]}
-          - {"name": "proxy_ssl_name", "flags": ["NGX_STREAM_MAIN_CONF", "NGX_STREAM_SRV_CONF", "NGX_CONF_TAKE1"], "status": "partial", "notes": "Explicit backend TLS identity retained through DNS rotation."}
+          - {"name": "proxy_ssl_name", "flags": ["NGX_STREAM_MAIN_CONF", "NGX_STREAM_SRV_CONF", "NGX_CONF_TAKE1"], "status": "partial", "notes": "Configured identity for verifying a typed TLS upstream."}
           - {"name": "proxy_ssl_password_file", "flags": ["NGX_STREAM_MAIN_CONF", "NGX_STREAM_SRV_CONF", "NGX_CONF_TAKE1"]}
-          - {"name": "proxy_ssl_protocols", "flags": ["NGX_STREAM_MAIN_CONF", "NGX_STREAM_SRV_CONF", "NGX_CONF_1MORE"]}
-          - {"name": "proxy_ssl_server_name", "flags": ["NGX_STREAM_MAIN_CONF", "NGX_STREAM_SRV_CONF", "NGX_CONF_FLAG"], "status": "partial", "notes": "Rustls uses the configured DNS identity as SNI."}
-          - {"name": "proxy_ssl_session_reuse", "flags": ["NGX_STREAM_MAIN_CONF", "NGX_STREAM_SRV_CONF", "NGX_CONF_FLAG"]}
-          - {"name": "proxy_ssl_trusted_certificate", "flags": ["NGX_STREAM_MAIN_CONF", "NGX_STREAM_SRV_CONF", "NGX_CONF_TAKE1"], "status": "partial", "notes": "Explicit PEM trust roots on the upstream group."}
-          - {"name": "proxy_ssl_verify", "flags": ["NGX_STREAM_MAIN_CONF", "NGX_STREAM_SRV_CONF", "NGX_CONF_FLAG"], "status": "partial", "notes": "Verification is mandatory on encrypted upstreams."}
+          - {"name": "proxy_ssl_protocols", "flags": ["NGX_STREAM_MAIN_CONF", "NGX_STREAM_SRV_CONF", "NGX_CONF_1MORE"], "status": "partial", "notes": "Shared rustls TLS 1.2 and 1.3 policies on verified upstream connections."}
+          - {"name": "proxy_ssl_server_name", "flags": ["NGX_STREAM_MAIN_CONF", "NGX_STREAM_SRV_CONF", "NGX_CONF_FLAG"], "status": "partial", "notes": "Configurable SNI enabled by default. Hostname verification remains mandatory."}
+          - {"name": "proxy_ssl_session_reuse", "flags": ["NGX_STREAM_MAIN_CONF", "NGX_STREAM_SRV_CONF", "NGX_CONF_FLAG"], "status": "partial", "notes": "Portable enable and disable of rustls upstream resumption."}
+          - {"name": "proxy_ssl_trusted_certificate", "flags": ["NGX_STREAM_MAIN_CONF", "NGX_STREAM_SRV_CONF", "NGX_CONF_TAKE1"], "status": "partial", "notes": "Required explicit PEM roots for verified upstream TLS."}
+          - {"name": "proxy_ssl_verify", "flags": ["NGX_STREAM_MAIN_CONF", "NGX_STREAM_SRV_CONF", "NGX_CONF_FLAG"], "status": "partial", "notes": "Certificate and hostname verification are mandatory on encrypted upstreams."}
           - {"name": "proxy_ssl_verify_depth", "flags": ["NGX_STREAM_MAIN_CONF", "NGX_STREAM_SRV_CONF", "NGX_CONF_TAKE1"]}
           - {"name": "proxy_timeout", "flags": ["NGX_STREAM_MAIN_CONF", "NGX_STREAM_SRV_CONF", "NGX_CONF_TAKE1"], "status": "partial", "notes": "TCP forwarding progress and UDP session inactivity, plus absolute lifetime."}
-          - {"name": "proxy_upload_rate", "flags": ["NGX_STREAM_MAIN_CONF", "NGX_STREAM_SRV_CONF", "NGX_CONF_TAKE1"]}
+          - {"name": "proxy_upload_rate", "flags": ["NGX_STREAM_MAIN_CONF", "NGX_STREAM_SRV_CONF", "NGX_CONF_TAKE1"], "status": "partial", "notes": "TCP and UDP pacing. UDP can queue under the existing native bound during upload delay."}
           - {"name": "proxy_upstream_buffer", "flags": ["NGX_STREAM_MAIN_CONF", "NGX_STREAM_SRV_CONF", "NGX_CONF_TAKE1"]}
   ngx_stream_realip_module:
-    coverage: {"status": "partial", "notes": "Trusted PROXY source and destination metadata used separately from socket peer admission."}
+    coverage: {"status": "partial", "notes": "Trusted PROXY input updates the effective address and retains the original peer."}
     definitions:
       - source: src/stream/ngx_stream_realip_module.c
         type: NGX_STREAM_MODULE
         directives:
-          - {"name": "set_real_ip_from", "flags": ["NGX_STREAM_MAIN_CONF", "NGX_STREAM_SRV_CONF", "NGX_CONF_TAKE1"], "status": "partial", "notes": "Explicit socket peer CIDRs for inbound TCP PROXY."}
+          - {"name": "set_real_ip_from", "flags": ["NGX_STREAM_MAIN_CONF", "NGX_STREAM_SRV_CONF", "NGX_CONF_TAKE1"], "status": "partial", "notes": "Explicit peer CIDRs gate inbound PROXY framing. Untrusted framing closes the session."}
   ngx_stream_return_module:
+    coverage: {"status": "partial", "notes": "Static or expression-driven TCP return with Access, PROXY and TLS policy."}
     definitions:
       - source: src/stream/ngx_stream_return_module.c
         type: NGX_STREAM_MODULE
         directives:
-          - {"name": "return", "flags": ["NGX_STREAM_SRV_CONF", "NGX_CONF_TAKE1"]}
+          - {"name": "return", "flags": ["NGX_STREAM_SRV_CONF", "NGX_CONF_TAKE1"], "status": "partial", "notes": "Static text and bounded address/map expressions on TCP. UDP and broader variables remain open."}
   ngx_stream_set_module:
     definitions:
       - source: src/stream/ngx_stream_set_module.c
@@ -1491,66 +1505,66 @@ modules:
       - source: src/stream/ngx_stream_ssl_module.c
         type: NGX_STREAM_MODULE
         directives:
-          - {"name": "ssl_alpn", "flags": ["NGX_STREAM_MAIN_CONF", "NGX_STREAM_SRV_CONF", "NGX_CONF_1MORE"]}
+          - {"name": "ssl_alpn", "flags": ["NGX_STREAM_MAIN_CONF", "NGX_STREAM_SRV_CONF", "NGX_CONF_1MORE"], "status": "partial", "notes": "Ordered ALPN protocol IDs on terminating listeners. No-overlap handshakes are rejected."}
           - {"name": "ssl_certificate", "flags": ["NGX_STREAM_MAIN_CONF", "NGX_STREAM_SRV_CONF", "NGX_CONF_TAKE1"], "status": "partial", "notes": "Bootstrap PEM certificate and exact-name SNI map."}
           - {"name": "ssl_certificate_cache", "flags": ["NGX_STREAM_MAIN_CONF", "NGX_STREAM_SRV_CONF", "NGX_CONF_TAKE123"]}
           - {"name": "ssl_certificate_compression", "flags": ["NGX_STREAM_MAIN_CONF", "NGX_STREAM_SRV_CONF", "NGX_CONF_FLAG"]}
           - {"name": "ssl_certificate_key", "flags": ["NGX_STREAM_MAIN_CONF", "NGX_STREAM_SRV_CONF", "NGX_CONF_TAKE1"], "status": "partial", "notes": "Explicit PEM key for the default and each SNI certificate."}
-          - {"name": "ssl_ciphers", "flags": ["NGX_STREAM_MAIN_CONF", "NGX_STREAM_SRV_CONF", "NGX_CONF_TAKE1"]}
-          - {"name": "ssl_client_certificate", "flags": ["NGX_STREAM_MAIN_CONF", "NGX_STREAM_SRV_CONF", "NGX_CONF_TAKE1"], "status": "partial", "notes": "Listener-wide explicit PEM trust bundle for required downstream client certificates."}
+          - {"name": "ssl_ciphers", "flags": ["NGX_STREAM_MAIN_CONF", "NGX_STREAM_SRV_CONF", "NGX_CONF_TAKE1"], "status": "partial", "notes": "Explicit provider-supported IANA allowlist. OpenSSL cipher expressions remain unavailable."}
+          - {"name": "ssl_client_certificate", "flags": ["NGX_STREAM_MAIN_CONF", "NGX_STREAM_SRV_CONF", "NGX_CONF_TAKE1"], "status": "partial", "notes": "Explicit PEM roots for mandatory client certificate verification."}
           - {"name": "ssl_conf_command", "flags": ["NGX_STREAM_MAIN_CONF", "NGX_STREAM_SRV_CONF", "NGX_CONF_TAKE2"]}
           - {"name": "ssl_crl", "flags": ["NGX_STREAM_MAIN_CONF", "NGX_STREAM_SRV_CONF", "NGX_CONF_TAKE1"]}
           - {"name": "ssl_dhparam", "flags": ["NGX_STREAM_MAIN_CONF", "NGX_STREAM_SRV_CONF", "NGX_CONF_TAKE1"]}
           - {"name": "ssl_ecdh_curve", "flags": ["NGX_STREAM_MAIN_CONF", "NGX_STREAM_SRV_CONF", "NGX_CONF_TAKE1"]}
           - {"name": "ssl_ech_file", "flags": ["NGX_STREAM_MAIN_CONF", "NGX_STREAM_SRV_CONF", "NGX_CONF_TAKE1"]}
-          - {"name": "ssl_handshake_timeout", "flags": ["NGX_STREAM_MAIN_CONF", "NGX_STREAM_SRV_CONF", "NGX_CONF_TAKE1"]}
+          - {"name": "ssl_handshake_timeout", "flags": ["NGX_STREAM_MAIN_CONF", "NGX_STREAM_SRV_CONF", "NGX_CONF_TAKE1"], "status": "partial", "notes": "Bounded handshake deadline under the absolute session deadline."}
           - {"name": "ssl_ocsp", "flags": ["NGX_STREAM_MAIN_CONF", "NGX_STREAM_SRV_CONF", "NGX_CONF_TAKE1"]}
           - {"name": "ssl_ocsp_cache", "flags": ["NGX_STREAM_MAIN_CONF", "NGX_STREAM_SRV_CONF", "NGX_CONF_TAKE1"]}
           - {"name": "ssl_ocsp_responder", "flags": ["NGX_STREAM_MAIN_CONF", "NGX_STREAM_SRV_CONF", "NGX_CONF_TAKE1"]}
           - {"name": "ssl_password_file", "flags": ["NGX_STREAM_MAIN_CONF", "NGX_STREAM_SRV_CONF", "NGX_CONF_TAKE1"]}
           - {"name": "ssl_prefer_server_ciphers", "flags": ["NGX_STREAM_MAIN_CONF", "NGX_STREAM_SRV_CONF", "NGX_CONF_FLAG"]}
-          - {"name": "ssl_protocols", "flags": ["NGX_STREAM_MAIN_CONF", "NGX_STREAM_SRV_CONF", "NGX_CONF_1MORE"]}
+          - {"name": "ssl_protocols", "flags": ["NGX_STREAM_MAIN_CONF", "NGX_STREAM_SRV_CONF", "NGX_CONF_1MORE"], "status": "partial", "notes": "Shared rustls TLS 1.2 and 1.3 policy. Legacy SSL and TLS versions remain unavailable."}
           - {"name": "ssl_reject_handshake", "flags": ["NGX_STREAM_MAIN_CONF", "NGX_STREAM_SRV_CONF", "NGX_CONF_FLAG"]}
-          - {"name": "ssl_session_cache", "flags": ["NGX_STREAM_MAIN_CONF", "NGX_STREAM_SRV_CONF", "NGX_CONF_TAKE12"]}
+          - {"name": "ssl_session_cache", "flags": ["NGX_STREAM_MAIN_CONF", "NGX_STREAM_SRV_CONF", "NGX_CONF_TAKE12"], "status": "partial", "notes": "Portable resumption control with generation-local state. Cache sizing and zones differ."}
           - {"name": "ssl_session_ticket_key", "flags": ["NGX_STREAM_MAIN_CONF", "NGX_STREAM_SRV_CONF", "NGX_CONF_TAKE1"]}
-          - {"name": "ssl_session_tickets", "flags": ["NGX_STREAM_MAIN_CONF", "NGX_STREAM_SRV_CONF", "NGX_CONF_FLAG"]}
+          - {"name": "ssl_session_tickets", "flags": ["NGX_STREAM_MAIN_CONF", "NGX_STREAM_SRV_CONF", "NGX_CONF_FLAG"], "status": "partial", "notes": "Rustls resumption control includes ticket issuance. OpenSSL ticket layout and keys differ."}
           - {"name": "ssl_session_timeout", "flags": ["NGX_STREAM_MAIN_CONF", "NGX_STREAM_SRV_CONF", "NGX_CONF_TAKE1"]}
           - {"name": "ssl_stapling", "flags": ["NGX_STREAM_MAIN_CONF", "NGX_STREAM_SRV_CONF", "NGX_CONF_FLAG"]}
           - {"name": "ssl_stapling_file", "flags": ["NGX_STREAM_MAIN_CONF", "NGX_STREAM_SRV_CONF", "NGX_CONF_TAKE1"]}
           - {"name": "ssl_stapling_responder", "flags": ["NGX_STREAM_MAIN_CONF", "NGX_STREAM_SRV_CONF", "NGX_CONF_TAKE1"]}
           - {"name": "ssl_stapling_verify", "flags": ["NGX_STREAM_MAIN_CONF", "NGX_STREAM_SRV_CONF", "NGX_CONF_FLAG"]}
           - {"name": "ssl_trusted_certificate", "flags": ["NGX_STREAM_MAIN_CONF", "NGX_STREAM_SRV_CONF", "NGX_CONF_TAKE1"]}
-          - {"name": "ssl_verify_client", "flags": ["NGX_STREAM_MAIN_CONF", "NGX_STREAM_SRV_CONF", "NGX_CONF_TAKE1"], "status": "partial", "notes": "Required client authentication with an explicit trust file, or disabled authentication. Optional modes remain open."}
+          - {"name": "ssl_verify_client", "flags": ["NGX_STREAM_MAIN_CONF", "NGX_STREAM_SRV_CONF", "NGX_CONF_TAKE1"], "status": "partial", "notes": "Explicit trust store requires authenticated client certificates. Optional and permissive modes remain open."}
           - {"name": "ssl_verify_depth", "flags": ["NGX_STREAM_MAIN_CONF", "NGX_STREAM_SRV_CONF", "NGX_CONF_TAKE1"]}
   ngx_stream_ssl_preread_module:
-    coverage: {"status": "partial", "notes": "Routes by visible SNI and advertised ALPN without TLS termination."}
+    coverage: {"status": "partial", "notes": "Bounded rustls ClientHello parsing with SNI, ALPN and explicit plaintext routing."}
     definitions:
       - source: src/stream/ngx_stream_ssl_preread_module.c
         type: NGX_STREAM_MODULE
         directives:
-          - {"name": "ssl_preread", "flags": ["NGX_STREAM_MAIN_CONF", "NGX_STREAM_SRV_CONF", "NGX_CONF_FLAG"], "status": "partial", "notes": "Bounded rustls ClientHello parsing across TLS records."}
+          - {"name": "ssl_preread", "flags": ["NGX_STREAM_MAIN_CONF", "NGX_STREAM_SRV_CONF", "NGX_CONF_FLAG"], "status": "partial", "notes": "Fragmented TLS parsing with SNI and ALPN routing. Invalid TLS does not use the plaintext route."}
   ngx_stream_upstream_hash_module:
     definitions:
       - source: src/stream/ngx_stream_upstream_hash_module.c
         type: NGX_STREAM_MODULE
         directives:
-          - {"name": "hash", "flags": ["NGX_STREAM_UPS_CONF", "NGX_CONF_TAKE12"], "status": "partial", "notes": "Weighted rendezvous using the canonical client IP. NGINX key expressions and hashing ring differ."}
+          - {"name": "hash", "flags": ["NGX_STREAM_UPS_CONF", "NGX_CONF_TAKE12"], "status": "partial", "notes": "Weighted rendezvous hash keyed by effective IP. Arbitrary keys and the reference hash ring differ."}
   ngx_stream_upstream_least_conn_module:
     definitions:
       - source: src/stream/ngx_stream_upstream_least_conn_module.c
         type: NGX_STREAM_MODULE
         directives:
-          - {"name": "least_conn", "flags": ["NGX_STREAM_UPS_CONF", "NGX_CONF_NOARGS"]}
+          - {"name": "least_conn", "flags": ["NGX_STREAM_UPS_CONF", "NGX_CONF_NOARGS"], "status": "partial", "notes": "Weight-normalized session counts and smooth tie-breaking. Counts include pending attempts."}
   ngx_stream_upstream_module:
-    coverage: {"status": "partial", "notes": "Weighted endpoints with per-transport passive cooldown and consistent IP-key hashing."}
+    coverage: {"status": "partial", "notes": "Configured IP, DNS and Unix groups with weights, backups and passive circuits."}
     definitions:
       - source: src/stream/ngx_stream_upstream.c
         type: NGX_STREAM_MODULE
         directives:
           - {"name": "resolver", "flags": ["NGX_STREAM_UPS_CONF", "NGX_CONF_1MORE"]}
           - {"name": "resolver_timeout", "flags": ["NGX_STREAM_UPS_CONF", "NGX_CONF_TAKE1"]}
-          - {"name": "server", "flags": ["NGX_STREAM_UPS_CONF", "NGX_CONF_1MORE"], "status": "partial", "notes": "Literal TCP/UDP IP and TCP Unix endpoints with weights. Dynamic DNS and additional flags remain open."}
-          - {"name": "upstream", "flags": ["NGX_STREAM_MAIN_CONF", "NGX_CONF_BLOCK", "NGX_CONF_TAKE1"], "status": "partial", "notes": "Named declarative endpoint groups."}
+          - {"name": "server", "flags": ["NGX_STREAM_UPS_CONF", "NGX_CONF_1MORE"], "status": "partial", "notes": "Literal IP, TCP Unix and TTL-resolved endpoints with weight and backup roles."}
+          - {"name": "upstream", "flags": ["NGX_STREAM_MAIN_CONF", "NGX_CONF_BLOCK", "NGX_CONF_TAKE1"], "status": "partial", "notes": "Named TCP and UDP groups with protocol-specific capabilities."}
   ngx_stream_upstream_random_module:
     definitions:
       - source: src/stream/ngx_stream_upstream_random_module.c

@@ -15,12 +15,16 @@ pub struct Config {
     pub listen: Option<SocketAddr>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub(crate) listeners: Vec<crate::http_tcp::Settings>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(crate) unix_listeners: Vec<crate::http_unix::Settings>,
     pub admin: SocketAddr,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) dns: Option<crate::dns::Settings>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) acme: Option<crate::acme_config::Settings>,
     pub limits: Limits,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) upstream_storage: Option<crate::upstream_buffer::Storage>,
     pub logs: Logs,
     #[serde(default)]
     pub tls: Option<InboundTls>,
@@ -38,10 +42,27 @@ pub struct Config {
     pub(crate) stream: Option<Box<crate::stream::config::StreamConfig>>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub(crate) mail: Vec<crate::mail::config::Settings>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) mail_defaults: Option<crate::mail::config::Defaults>,
     #[serde(default)]
     pub upstreams: Vec<Upstream>,
     #[serde(default)]
+    pub(crate) http_policy: crate::config_compiler::HttpPolicy,
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub(crate) server_policies:
+        std::collections::BTreeMap<String, crate::config_compiler::HttpPolicy>,
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub(crate) server_rewrites: std::collections::BTreeMap<String, crate::actions::Action>,
+    #[serde(default)]
     pub routes: Vec<Route>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(crate) regex_server_names: Vec<crate::routing::ServerNameSpec>,
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub(crate) variables: std::collections::BTreeMap<String, String>,
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub(crate) maps: std::collections::BTreeMap<String, crate::expression::MapSpec>,
+    #[serde(skip)]
+    pub(crate) variable_program: crate::expression::Program,
 }
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -125,10 +146,31 @@ fn expand_env(
     value: &mut YamlValue,
     env: &impl Fn(&str) -> Option<String>,
     remaining: &mut usize,
+    path: &mut Vec<String>,
 ) -> Result<()> {
     match value {
         YamlValue::String(text) => {
             if let Some(name) = text.strip_prefix("${").and_then(|s| s.strip_suffix('}')) {
+                let expression_field = matches!(
+                    path.last().map(String::as_str),
+                    Some(
+                        "body_expression"
+                            | "value_expression"
+                            | "target_expression"
+                            | "memcached_key"
+                    )
+                ) || (path.first().is_some_and(|item| item == "proxy")
+                    && path
+                        .get(1)
+                        .is_some_and(|item| matches!(item.as_str(), "variables" | "maps")));
+                if expression_field
+                    && !(name.bytes().any(|b| b.is_ascii_uppercase())
+                        && name
+                            .bytes()
+                            .all(|b| b == b'_' || b.is_ascii_uppercase() || b.is_ascii_digit()))
+                {
+                    return Ok(());
+                }
                 ensure!(
                     name.starts_with(|c: char| c == '_' || c.is_ascii_alphabetic())
                         && name.bytes().all(|b| b == b'_' || b.is_ascii_alphanumeric()),
@@ -143,13 +185,17 @@ fn expand_env(
         }
         YamlValue::Sequence(items) => {
             for item in items {
-                expand_env(item, env, remaining)?;
+                expand_env(item, env, remaining, path)?;
             }
         }
         YamlValue::Mapping(map) => {
             for (key, item) in map {
-                ensure!(key.is_string(), "YAML configuration keys must be strings");
-                expand_env(item, env, remaining)?;
+                let key = key
+                    .as_str()
+                    .context("YAML configuration keys must be strings")?;
+                path.push(key.to_owned());
+                expand_env(item, env, remaining, path)?;
+                path.pop();
             }
         }
         YamlValue::Tagged(_) => bail!("YAML configuration does not accept custom tags"),
@@ -171,7 +217,7 @@ fn deserialize_yaml(data: &str, env: impl Fn(&str) -> Option<String>) -> Result<
         }
     })?;
     let mut expansion_budget = MAX_CONFIG_BYTES;
-    expand_env(&mut doc, &env, &mut expansion_budget)?;
+    expand_env(&mut doc, &env, &mut expansion_budget, &mut Vec::new())?;
     let config: YamlConfig = yaml_serde::from_value(doc)
         .map_err(|_| anyhow::anyhow!("invalid YAML configuration field, type or quantity"))?;
     ensure!(
@@ -193,6 +239,8 @@ pub struct InboundTls {
     pub versions: Option<Vec<TlsVersion>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub session_resumption: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cipher_suites: Option<Vec<String>>,
 }
 
 impl InboundTls {
@@ -401,6 +449,7 @@ pub enum UpstreamProtocol {
     Fastcgi,
     Uwsgi,
     Scgi,
+    Memcached,
 }
 
 impl UpstreamProtocol {
@@ -410,7 +459,7 @@ impl UpstreamProtocol {
             Self::Fastcgi => Some(Protocol::Fastcgi),
             Self::Uwsgi => Some(Protocol::Uwsgi),
             Self::Scgi => Some(Protocol::Scgi),
-            Self::Http1 | Self::Http2 => None,
+            Self::Http1 | Self::Http2 | Self::Memcached => None,
         }
     }
 }
@@ -428,6 +477,8 @@ pub struct UpstreamTls {
     pub versions: Option<Vec<TlsVersion>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub session_resumption: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cipher_suites: Option<Vec<String>>,
 }
 #[derive(Clone, Deserialize, Serialize, PartialEq, Debug)]
 #[serde(deny_unknown_fields)]
@@ -438,6 +489,10 @@ pub struct Route {
     pub parent: Option<Box<str>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) internal: Option<bool>,
+    #[serde(default)]
+    pub(crate) http_policy: crate::config_compiler::HttpPolicy,
+    #[serde(skip)]
+    pub(crate) upstream_policy: Option<Box<crate::upstream_policy::UpstreamPolicy>>,
     #[serde(
         default,
         deserialize_with = "nonempty_path_prefix",
@@ -448,6 +503,10 @@ pub struct Route {
     pub path_pattern: Option<String>,
     #[serde(default, skip_serializing_if = "PathMatch::is_prefix")]
     pub path_match: PathMatch,
+    #[serde(default, skip_serializing_if = "is_rust_regex")]
+    pub(crate) regex_engine: RegexEngine,
+    #[serde(skip)]
+    pub(crate) pcre: Option<crate::pcre::Pattern>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub headers: Option<Box<crate::headers::Policy>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -465,6 +524,10 @@ pub struct Route {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) application: Option<Box<crate::application::config::Settings>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) memcached_key: Option<String>,
+    #[serde(skip)]
+    pub(crate) memcached: Option<Box<crate::memcached::Route>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) connect_retry: Option<crate::resilience::RetrySettings>,
     #[serde(default)]
     pub balance: Balance,
@@ -478,6 +541,18 @@ fn nonempty_path_prefix<'de, D: Deserializer<'de>>(value: D) -> Result<String, D
         return Err(serde::de::Error::custom("path_prefix cannot be empty"));
     }
     Ok(path)
+}
+
+#[derive(Clone, Copy, Default, Deserialize, Serialize, PartialEq, Debug)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum RegexEngine {
+    #[default]
+    Rust,
+    Pcre2,
+}
+
+fn is_rust_regex(engine: &RegexEngine) -> bool {
+    *engine == RegexEngine::Rust
 }
 
 #[derive(Clone, Copy, Default, Deserialize, Serialize, PartialEq, Eq, Hash, Debug)]
@@ -498,7 +573,7 @@ impl PathMatch {
         *self == Self::Prefix
     }
 
-    fn is_regex(self) -> bool {
+    pub(crate) fn is_regex(self) -> bool {
         matches!(self, Self::Regex | Self::RegexInsensitive)
     }
 }
@@ -522,7 +597,10 @@ pub(crate) fn identifier(s: &str) -> bool {
             .all(|b| b.is_ascii_alphanumeric() || b"_-".contains(&b))
 }
 impl Config {
-    pub async fn load(path: &Path) -> Result<(Self, crate::routing::Routes)> {
+    pub async fn load(
+        path: &Path,
+        explain: bool,
+    ) -> Result<crate::config_compiler::CompiledConfig> {
         use tokio::io::AsyncReadExt;
         let file = tokio::fs::File::open(path)
             .await
@@ -540,30 +618,14 @@ impl Config {
             .is_some_and(|ext| ext == "yaml" || ext == "yml");
         tokio::task::spawn_blocking(move || {
             let text = std::str::from_utf8(&data)?;
-            let mut config: Self = if yaml {
+            let config: Self = if yaml {
                 deserialize_yaml(text, |name| std::env::var(name).ok())?
             } else {
                 toml::from_str(text)?
             };
-            config.inherit_location_policies()?;
-            config.validate()?;
-            let routes = crate::routing::Routes::compile(&config.routes)?;
-            Ok((config, routes))
+            crate::config_compiler::DeclaredConfig(config).compile(explain)
         })
         .await?
-    }
-
-    fn inherit_location_policies(&mut self) -> Result<()> {
-        if !self.routes.iter().any(|route| route.parent.is_some()) {
-            return Ok(());
-        }
-        ensure!(self.routes.len() <= 1024, "too many routes");
-        let parents = crate::routing::location_parents(&self.routes)?;
-        let mut merged = vec![false; self.routes.len()];
-        for index in 0..self.routes.len() {
-            merge_location(index, &mut self.routes, &parents, &mut merged);
-        }
-        Ok(())
     }
 
     pub fn validate(&self) -> Result<()> {
@@ -583,7 +645,22 @@ impl Config {
             Some(self.admin) != self.listen,
             "separate admin and data listeners"
         );
-        let http = self.listen.is_some() || self.http3.is_some() || !self.listeners.is_empty();
+        let http = self.listen.is_some()
+            || self.http3.is_some()
+            || !self.listeners.is_empty()
+            || !self.unix_listeners.is_empty();
+        ensure!(
+            self.unix_listeners.len() <= 16,
+            "too many HTTP Unix listeners"
+        );
+        let mut unix_paths = HashSet::new();
+        for listener in &self.unix_listeners {
+            listener.validate()?;
+            ensure!(
+                unix_paths.insert(&listener.path),
+                "duplicate HTTP Unix socket path"
+            );
+        }
         ensure!(
             http || !self.mail.is_empty()
                 || self
@@ -625,6 +702,10 @@ impl Config {
             }
         }
         ensure!(
+            self.mail_defaults.is_none() || !self.mail.is_empty(),
+            "mail defaults require a mail listener"
+        );
+        ensure!(
             self.mail.len() <= 16
                 && self
                     .mail
@@ -634,9 +715,14 @@ impl Config {
                     <= 16_384,
             "mail listeners exceed aggregate capacity"
         );
+        let mail_defaults = self.mail_defaults.as_ref();
+        let empty_mail_defaults = crate::mail::config::Defaults::default();
         for listener in &self.mail {
             crate::stream::config::add_address(&mut tcp_addresses, listener.listen)?;
-            listener.validate(self.dns.is_some())?;
+            listener.validate(
+                mail_defaults.unwrap_or(&empty_mail_defaults),
+                self.dns.is_some(),
+            )?;
         }
         if let Some(http3) = &self.http3 {
             http3.validate(self)?;
@@ -719,9 +805,17 @@ impl Config {
         );
         let mut ids = HashSet::new();
         for u in &self.upstreams {
+            if u.protocol == UpstreamProtocol::Memcached {
+                ensure!(
+                    u.tls.is_none() && u.health_check.is_none() && u.idle_connections == 0,
+                    "Memcached uses single-exchange clear sockets and passive health"
+                );
+            }
             ensure!(
-                u.protocol.application().is_none() || (u.health_check.is_none() && u.tls.is_none()),
-                "application upstreams require clear TCP or Unix and use passive health"
+                u.protocol.application().is_none()
+                    || (u.health_check.is_none()
+                        && (u.protocol == UpstreamProtocol::Uwsgi || u.tls.is_none())),
+                "application upstreams use passive health and only uWSGI supports TLS"
             );
             ensure!(
                 (1..=64).contains(&u.weight),
@@ -807,8 +901,8 @@ impl Config {
             ensure!(!h.as_str().contains('@'), "credentials forbidden");
             if let Some(path) = u.address.strip_prefix("unix:") {
                 ensure!(
-                    u.tls.is_none(),
-                    "TLS upstream requires TCP; Unix socket TLS is unsupported"
+                    u.tls.is_none() || u.protocol == UpstreamProtocol::Uwsgi,
+                    "Unix upstream TLS is supported only for uWSGI"
                 );
                 ensure!(
                     path.starts_with('/') && path.len() < 104,
@@ -955,6 +1049,11 @@ impl Config {
             );
             if let Some(headers) = &r.headers {
                 headers.validate()?;
+                ensure!(
+                    headers.request_set_expression.is_none()
+                        || (r.cache.is_none() && !r.upstreams.is_empty()),
+                    "request header expressions require an uncached upstream route"
+                );
             }
             if let Some(spec) = &r.cache {
                 spec.validate()?;
@@ -975,6 +1074,22 @@ impl Config {
                     ensure!(!headers.request.touches(&["cookie", "authorization", "range", "if-range", "if-match", "if-none-match", "if-modified-since", "if-unmodified-since"])
                         && !headers.response_touches(&["cache-control", "vary", "set-cookie", "set-cookie2", "expires", "etag", "last-modified", "age", "cache-status"]),
                         "cache route headers cannot change authentication, conditionals or cache controls");
+                }
+                if let Some(visibility) = &r.http_policy.upstream_response_headers {
+                    ensure!(
+                        !visibility.hides_any(&[
+                            "cache-control",
+                            "vary",
+                            "set-cookie",
+                            "set-cookie2",
+                            "expires",
+                            "etag",
+                            "last-modified",
+                            "age",
+                            "cache-status",
+                        ]),
+                        "cache routes cannot hide upstream cache metadata"
+                    );
                 }
                 cache_budget += spec.max_size;
                 ensure!(
@@ -1004,6 +1119,27 @@ impl Config {
                 ensure!(
                     tickets <= 4096 && ticket_budget <= 65536,
                     "weighted route ticket budget exceeded"
+                );
+            }
+            let is_memcached =
+                |name: &String| protocols[name.as_str()].0 == UpstreamProtocol::Memcached;
+            ensure!(
+                if r.upstreams.iter().any(is_memcached) {
+                    r.memcached_key.is_some() && r.upstreams.iter().all(is_memcached)
+                        && r.upstreams.len() <= 16
+                        && r.cache.is_none() && r.connect_retry.is_none() && r.application.is_none()
+                } else {
+                    r.memcached_key.is_none()
+                },
+                "Memcached routes require a key, only Memcached upstreams and separate retry policy"
+            );
+            if r.memcached.as_ref().is_some_and(|profile| profile.binds()) {
+                ensure!(
+                    r.upstreams.iter().all(|id| self
+                        .upstreams
+                        .iter()
+                        .any(|origin| &origin.id == id && !origin.address.starts_with("unix:"))),
+                    "Memcached source binding requires IP upstreams"
                 );
             }
             let application = r.upstreams.iter().find_map(|name| {
@@ -1051,9 +1187,14 @@ impl Config {
                 .is_some_and(|cache| cache.disk.is_some())),
             "disk cache requires a process restart for configuration changes"
         );
+        ensure!(
+            self.upstream_storage == next.upstream_storage,
+            "upstream spool storage requires restart"
+        );
         if self.listen != next.listen
             || self.tls.is_some() != next.tls.is_some()
             || self.listeners.len() != next.listeners.len()
+            || self.unix_listeners != next.unix_listeners
             || self
                 .listeners
                 .iter()
@@ -1080,37 +1221,6 @@ impl Config {
     }
 }
 
-fn merge_location(
-    index: usize,
-    routes: &mut [Route],
-    parents: &[Option<usize>],
-    merged: &mut [bool],
-) {
-    if merged[index] {
-        return;
-    }
-    if let Some(parent) = parents[index] {
-        merge_location(parent, routes, parents, merged);
-        let [local, parent] = routes
-            .get_disjoint_mut([index, parent])
-            .expect("validated location tree");
-        match (&mut local.headers, &parent.headers) {
-            (None, parent) => local.headers = parent.clone(),
-            (Some(local), Some(parent)) if local.response_add.is_none() => {
-                local.response_add = parent.response_add.clone();
-            }
-            _ => {}
-        }
-        if local.allow_clients.is_none() {
-            local.allow_clients = parent.allow_clients.clone();
-        }
-        if local.rate_zone.is_none() {
-            local.rate_zone = parent.rate_zone.clone();
-        }
-        local.internal = local.internal.or(parent.internal);
-    }
-    merged[index] = true;
-}
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1123,6 +1233,13 @@ mod tests {
         parent.id = "parent".into();
         parent.path_prefix = "/".into();
         parent.allow_clients = Some(vec!["192.0.2.0/24".into()].try_into().unwrap());
+        config.rate_zones.insert(
+            "shared-rate".into(),
+            serde_json::from_value(
+                serde_json::json!({"key": "client_ip", "max_keys": 8, "max_concurrent": 2}),
+            )
+            .unwrap(),
+        );
         parent.rate_zone = Some("shared-rate".into());
         let mut middle = template.clone();
         middle.id = "middle".into();
@@ -1133,7 +1250,10 @@ mod tests {
         leaf.path_prefix = "/api/get".into();
         leaf.parent = Some("middle".into());
         config.routes = vec![leaf, parent, middle];
-        config.inherit_location_policies().unwrap();
+        let config = crate::config_compiler::DeclaredConfig(config)
+            .compile(false)
+            .unwrap()
+            .effective;
         let leaf = &config.routes[0];
         let allow = leaf.allow_clients.as_ref().unwrap();
         assert!(allow.contains("192.0.2.1".parse().unwrap()));
@@ -1242,6 +1362,7 @@ mod tests {
             client_certificate: None,
             versions: None,
             session_resumption: None,
+            cipher_suites: None,
         });
         assert!(bad.validate().is_err());
         let mut bad = c.clone();
@@ -1260,6 +1381,7 @@ mod tests {
             client_ca_file: None,
             versions: None,
             session_resumption: None,
+            cipher_suites: None,
         });
         assert!(c.reload_compatible(&inbound_toggle).is_err());
     }

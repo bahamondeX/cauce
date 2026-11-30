@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
 """Differential HTTP gateway checks on loopback plus Cauce security cases."""
 import argparse
-from contextlib import ExitStack
+from contextlib import ExitStack, closing
 import http.client
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 from pathlib import Path
+import select
 import shutil
 import signal
 import subprocess
@@ -47,6 +48,15 @@ def call(listen, path, chain=None, source=None, real=None):
         return response.status, response.getheader("Location"), json.loads(data) if response.status == 200 else None
     finally:
         conn.close()
+
+
+def ready(admin):
+    with closing(http.client.HTTPConnection("127.0.0.1", admin, timeout=1)) as connection:
+        connection.request("GET", "/ready")
+        response = connection.getresponse()
+        response.read()
+        if response.status != 200:
+            raise OSError("gateway is not ready")
 
 
 def route(name, path, *, action="", upstreams='["a"]', balance="round_robin", policy="", mode="exact"):
@@ -153,28 +163,38 @@ def h2_reload_check(child, log, listen, backend):
         return
     program = r"""
 const h2 = require('node:http2');
-const session = h2.connect('http://127.0.0.1:' + process.argv[1]);
-session.setTimeout(5000, () => session.destroy());
-const request = (path) => new Promise((resolve, reject) => {
-  const req = session.request({':authority':'gateway.test', ':path':path});
-  let status;
-  req.on('response', headers => { status = headers[':status']; });
-  req.on('data', () => {});
-  req.on('end', () => resolve(status));
-  req.on('error', reject);
-  req.end();
+process.stdin.once('data', () => {
+  const session = h2.connect('http://127.0.0.1:' + process.argv[1]);
+  session.setTimeout(5000, () => session.destroy());
+  const request = (path) => new Promise((resolve, reject) => {
+    const req = session.request({':authority':'gateway.test', ':path':path});
+    let status;
+    req.on('response', headers => { status = headers[':status']; });
+    req.on('data', () => {});
+    req.on('end', () => resolve(status));
+    req.on('error', reject);
+    req.end();
+  });
+  const first = request('/hold');
+  process.stdin.once('data', async () => {
+    console.log(JSON.stringify(await request('/hold')));
+    console.log(JSON.stringify(await first));
+    session.close();
+    process.stdin.pause();
+  });
 });
-const first = request('/hold');
-process.stdin.once('data', async () => {
-  console.log(JSON.stringify(await request('/hold')));
-  console.log(JSON.stringify(await first));
-  session.close();
-  process.stdin.pause();
-});
+console.log('driver-ready');
 """
+    started = time.monotonic()
     worker = subprocess.Popen([node, "-e", program, str(listen)], stdin=subprocess.PIPE,
                               stdout=subprocess.PIPE, text=True)
     try:
+        # Keep cold driver startup separate from the socket assertion.
+        assert select.select([worker.stdout], [], [], 15)[0], "HTTP/2 fixture driver failed to start"
+        assert worker.stdout.readline().strip() == "driver-ready", "unexpected HTTP/2 driver readiness"
+        report("http2-driver-startup-ms", round((time.monotonic() - started) * 1000))
+        worker.stdin.write("start\n")
+        worker.stdin.flush()
         assert backend.held.wait(3), "first HTTP/2 stream never reached origin"
         child.send_signal(signal.SIGHUP)
         for _ in range(150):
@@ -274,8 +294,9 @@ def main():
         peer_limited = subprocess.Popen([str(args.cauce.resolve()), str(connection_config)], stderr=log)
         stack.callback(peer_limited.wait, 8)
         stack.callback(peer_limited.terminate)
-        verify(peer_limited, lambda: call(spare, "/identity"))
-        holder = http.client.HTTPConnection("127.0.0.1", spare, timeout=3)
+        # Readiness must not consume the only data-plane socket in this probe.
+        verify(peer_limited, lambda: ready(admin_spare))
+        holder = stack.enter_context(closing(http.client.HTTPConnection("127.0.0.1", spare, timeout=3)))
         holder.request("GET", "/identity", headers={"Host":"gateway.test"})
         assert holder.getresponse().read()
         try:

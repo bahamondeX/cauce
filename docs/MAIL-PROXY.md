@@ -17,3 +17,11 @@ Configure a backend `tls` object with `server_name` and `ca_file` for verified i
 Per listener, `max_connections` defaults to 256, `auth_timeout_ms` to 15s, `idle_timeout_ms` to 5m and `session_timeout_ms` to 1h. The absolute authentication clock includes TLS, command parsing, the HTTP service and origin login. Negotiation caps command lines at 2 KiB, commands at 32 and policy denials at three. The metrics endpoint exposes only aggregate mail session and authentication counters. Mail listener settings and mail PEM changes require restart. Active relays may drain within the gateway shutdown deadline.
 
 The [independent fixtures](../tests/mail/) exercise real Postfix 3.7.11 and Dovecot 2.3.19.1 using standard Python mail clients, with a pinned NGINX 1.30.8 STARTTLS differential.
+
+
+Each allowlisted mail backend can opt into `connect_resilience` with
+`failures`, `backoff_ms` and `max_backoff_ms`. A connection probe
+covers DNS, TCP and verified backend TLS under a bounded deadline.
+When a circuit is open, the selected backend returns a temporary
+authentication failure. Mail keeps the authorization service's backend
+selection and never replays a login to another destination.

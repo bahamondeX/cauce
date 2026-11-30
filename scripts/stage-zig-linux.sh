@@ -37,7 +37,9 @@ trap 'rm -rf "$stage"' EXIT
 commit=$(git rev-parse "$2^{commit}")
 tree=$(git rev-parse "$commit^{tree}")
 mkdir "$stage/source"
-git archive "$commit" | tar -xf - -C "$stage/source"
+git archive "$commit" > "$stage/source.tar"
+tar -xf "$stage/source.tar" -C "$stage/source"
+archive_sha=$(shasum -a 256 "$stage/source.tar" | awk '{print $1}')
 target="$cpu-unknown-linux-gnu"
 tools="$CARGO_TARGET_DIR/.cauce-stage-tools"
 printf '#!/bin/bash\nexec %q cc -target %s-linux-gnu.2.36 "$@"\n' "$zig" "$cpu" > "$tools/cc"
@@ -50,7 +52,7 @@ export "CFLAGS_${cpu}_unknown_linux_gnu=-O3 -fPIC -ffunction-sections -fdata-sec
 linker_key=$(printf 'CARGO_TARGET_%s_UNKNOWN_LINUX_GNU_LINKER' "$cpu" | tr '[:lower:]' '[:upper:]')
 export "$linker_key=$tools/cc"
 cd "$stage/source"
-cargo build --locked --release --no-default-features --features "$profile" --target "$target"
+cargo build --offline --locked --release --no-default-features --features "$profile" --target "$target" --jobs "${CAUCE_STAGE_JOBS:-4}"
 lock=$(shasum -a 256 Cargo.lock | awk '{print $1}')
 for binary in cauce cauce-collector; do
     built="$CARGO_TARGET_DIR/$target/release/$binary"
@@ -63,7 +65,9 @@ for binary in cauce cauce-collector; do
     cp "$built" "$destination/$binary"
 done
 cd "$destination"
-printf 'source_commit=%s\nsource_tree=%s\ncargo_lock_sha256=%s\nprofile=%s\nplatform=linux/%s\nglibc_target=2.36\nrustc=%s\nzig=%s\nzig_sha256=%s\n' \
-    "$commit" "$tree" "$lock" "$profile" "$3" "$(rustc --version)" "$("$zig" version)" "$(shasum -a 256 "$zig" | awk '{print $1}')" > SOURCE
+printf 'source_commit=%s\nsource_tree=%s\nsource_archive_sha256=%s\ncargo_lock_sha256=%s\nprofile=%s\nplatform=linux/%s\nglibc_target=2.36\nrustc=%s\nzig=%s\nzig_sha256=%s\nbuild_parameters=%s\n' \
+    "$commit" "$tree" "$archive_sha" "$lock" "$profile" "$3" "$(rustc --version)" "$("$zig" version)" \
+    "$(shasum -a 256 "$zig" | awk '{print $1}')" \
+    "cargo build --offline --locked --release --no-default-features --features $profile --target $target --jobs ${CAUCE_STAGE_JOBS:-4}; CFLAGS=-O3 -fPIC -ffunction-sections -fdata-sections" > SOURCE
 shasum -a 256 SOURCE cauce cauce-collector > SHA256SUMS
 shasum -a 256 -c SHA256SUMS

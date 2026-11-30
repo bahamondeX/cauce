@@ -7,8 +7,9 @@ use std::{
 };
 
 pub(super) enum Decision {
-    Reject,
-    Connect(SocketAddr),
+    Reject(Duration),
+    Wait(Duration),
+    Connect(SocketAddr, Option<Credentials>),
 }
 
 pub(super) struct Service {
@@ -76,14 +77,47 @@ impl Service {
                     <= 8192,
             "mail auth service header limit"
         );
-        if field(headers, "auth-status")? != "OK" {
-            return Ok(Decision::Reject);
+        let status = field(headers, "auth-status")?;
+        if status != "OK" {
+            let delay = if let Some(value) = optional_field(headers, "auth-wait")? {
+                ensure!(
+                    !value.is_empty() && value.bytes().all(|byte| byte.is_ascii_digit()),
+                    "invalid mail auth wait"
+                );
+                Duration::from_secs(u64::from(value.parse::<u32>()?))
+            } else {
+                Duration::ZERO
+            };
+            return Ok(if status == "WAIT" {
+                Decision::Wait(delay)
+            } else {
+                Decision::Reject(delay)
+            });
         }
         let ip: IpAddr = field(headers, "auth-server")?.parse()?;
         let port: u16 = field(headers, "auth-port")?.parse()?;
         ensure!(port != 0, "invalid mail backend port");
-        Ok(Decision::Connect(SocketAddr::new(ip, port)))
+        let override_credentials = if headers.contains_key("auth-user")
+            || headers.contains_key("auth-pass")
+        {
+            let user = optional_field(headers, "auth-user")?.unwrap_or(&credentials.user);
+            let password = optional_field(headers, "auth-pass")?.unwrap_or(&credentials.password);
+            Some(Credentials::new(user.to_owned(), password.to_owned())?)
+        } else {
+            None
+        };
+        Ok(Decision::Connect(
+            SocketAddr::new(ip, port),
+            override_credentials,
+        ))
     }
+}
+
+fn optional_field<'a>(headers: &'a HeaderMap, name: &'static str) -> Result<Option<&'a str>> {
+    headers
+        .contains_key(name)
+        .then(|| field(headers, name))
+        .transpose()
 }
 
 fn field<'a>(headers: &'a HeaderMap, name: &'static str) -> Result<&'a str> {

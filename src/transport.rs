@@ -518,9 +518,127 @@ impl<T: AsyncWrite + Unpin> AsyncWrite for WriteTimeout<T> {
     }
 }
 
+/// An opt-in exclusive HTTP/1 exchange. Polls the underlying cleartext
+/// transport before considering its deadline, and only bytes reset progress.
+pub(crate) struct UpstreamIdle<T> {
+    io: T,
+    read: PendingIo,
+    write: PendingIo,
+}
+
+struct PendingIo {
+    idle: Option<Duration>,
+    clock: Option<Pin<Box<Sleep>>>,
+    armed: bool,
+}
+
+impl PendingIo {
+    fn new(idle: Option<Duration>) -> Self {
+        Self {
+            idle,
+            clock: None,
+            armed: false,
+        }
+    }
+
+    fn check<T>(
+        &mut self,
+        result: Poll<io::Result<T>>,
+        cx: &mut Context<'_>,
+        reason: &'static str,
+    ) -> Poll<io::Result<T>> {
+        if result.is_ready() {
+            self.armed = false;
+        } else if let Some(idle) = self.idle {
+            let timer = self.clock.get_or_insert_with(|| Box::pin(sleep(idle)));
+            if !self.armed {
+                timer.as_mut().reset(Instant::now() + idle);
+                self.armed = true;
+            }
+            if timer.as_mut().poll(cx).is_ready() {
+                return Poll::Ready(Err(crate::upstream_policy::idle_error(reason)));
+            }
+        }
+        result
+    }
+}
+
+impl<T> UpstreamIdle<T> {
+    pub(crate) fn new(io: T, read: Option<Duration>, write: Option<Duration>) -> Self {
+        Self {
+            io,
+            read: PendingIo::new(read),
+            write: PendingIo::new(write),
+        }
+    }
+}
+
+impl<T: AsyncRead + Unpin> AsyncRead for UpstreamIdle<T> {
+    fn poll_read(
+        mut self: Pin<&mut Self>,
+        cx: &mut Context<'_>,
+        buf: &mut ReadBuf<'_>,
+    ) -> Poll<io::Result<()>> {
+        let result = Pin::new(&mut self.io).poll_read(cx, buf);
+        self.read.check(result, cx, "upstream_read_idle_timeout")
+    }
+}
+
+impl<T: AsyncWrite + Unpin> AsyncWrite for UpstreamIdle<T> {
+    fn poll_write(
+        mut self: Pin<&mut Self>,
+        cx: &mut Context<'_>,
+        bytes: &[u8],
+    ) -> Poll<io::Result<usize>> {
+        let result = Pin::new(&mut self.io).poll_write(cx, bytes);
+        self.write.check(result, cx, "upstream_write_idle_timeout")
+    }
+
+    fn poll_write_vectored(
+        mut self: Pin<&mut Self>,
+        cx: &mut Context<'_>,
+        bytes: &[io::IoSlice<'_>],
+    ) -> Poll<io::Result<usize>> {
+        let result = Pin::new(&mut self.io).poll_write_vectored(cx, bytes);
+        self.write.check(result, cx, "upstream_write_idle_timeout")
+    }
+
+    fn is_write_vectored(&self) -> bool {
+        self.io.is_write_vectored()
+    }
+
+    fn poll_flush(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<io::Result<()>> {
+        Pin::new(&mut self.io).poll_flush(cx)
+    }
+
+    fn poll_shutdown(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<io::Result<()>> {
+        Pin::new(&mut self.io).poll_shutdown(cx)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn upstream_read_and_write_stall_without_frame_progress() {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+
+        let (socket, _peer) = tokio::io::duplex(1);
+        let idle = Duration::from_millis(30);
+        let mut io = UpstreamIdle::new(socket, Some(idle), Some(idle));
+        let write = io.write_all(b"too large").await.unwrap_err();
+        assert_eq!(
+            crate::upstream_policy::io_timeout(&write.into()),
+            Some("upstream_write_idle_timeout")
+        );
+        let read = io.read_u8().await.unwrap_err();
+        assert_eq!(
+            crate::upstream_policy::io_timeout(&read.into()),
+            Some("upstream_read_idle_timeout")
+        );
+    }
+
     const LIMIT: Duration = Duration::from_millis(40);
     const PREFACE: &[u8] = b"PRI * HTTP/2.0\r\n\r\nSM\r\n\r\n";
     fn frame(len: u32, kind: u8, flags: u8, stream: u32) -> Vec<u8> {

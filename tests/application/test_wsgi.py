@@ -44,6 +44,8 @@ class Wire(socketserver.BaseRequestHandler):
             count = int(fields[b"CONTENT_LENGTH"])
             body = stream.read(count)
             assert len(body) == count and b"HTTP_PROXY" not in fields
+            if observe := getattr(self.server, "observe", None):
+                observe(fields, body, self.request.getsockname())
             mode = fields[b"QUERY_STRING"]
             if mode == b"bad":
                 self.request.sendall(b"Status: 201\r\nContent-Length: garbage\r\n\r\n")

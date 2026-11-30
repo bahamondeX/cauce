@@ -15,20 +15,26 @@ pub(super) struct Attempt {
     tag: String,
 }
 
-pub(super) struct Negotiation {
+pub(super) struct Negotiation<'a> {
     protocol: Protocol,
-    mechanisms: Vec<Mechanism>,
+    mechanisms: &'a [Mechanism],
+    server_name: &'a str,
     smtp_ehlo: bool,
     pop_user: Option<String>,
     client_helo: Option<String>,
     commands_left: u8,
 }
 
-impl Negotiation {
-    pub(super) fn new(protocol: Protocol, mechanisms: &[Mechanism]) -> Self {
+impl<'a> Negotiation<'a> {
+    pub(super) fn new(
+        protocol: Protocol,
+        mechanisms: &'a [Mechanism],
+        server_name: &'a str,
+    ) -> Self {
         Self {
             protocol,
-            mechanisms: mechanisms.to_vec(),
+            mechanisms,
+            server_name,
             smtp_ehlo: false,
             pop_user: None,
             client_helo: None,
@@ -41,15 +47,13 @@ impl Negotiation {
     }
 
     pub(super) async fn greeting(&self, wire: &mut Wire) -> Result<()> {
-        wire::send(
-            wire,
-            match self.protocol {
-                Protocol::Smtp => "220 cauce ESMTP ready\r\n",
-                Protocol::Imap => "* OK Cauce ready\r\n",
-                Protocol::Pop3 => "+OK Cauce ready\r\n",
-            },
-        )
-        .await
+        match self.protocol {
+            Protocol::Smtp => {
+                wire::send(wire, &format!("220 {} ESMTP ready\r\n", self.server_name)).await
+            }
+            Protocol::Imap => wire::send(wire, "* OK Cauce ready\r\n").await,
+            Protocol::Pop3 => wire::send(wire, "+OK Cauce ready\r\n").await,
+        }
     }
 
     pub(super) fn upgraded(&mut self) {
@@ -81,7 +85,7 @@ impl Negotiation {
                 self.client_helo = Some(args.to_owned());
                 self.smtp_ehlo = command.eq_ignore_ascii_case("EHLO");
                 if !self.smtp_ehlo {
-                    wire::send(stream, "250 cauce\r\n").await?;
+                    wire::send(stream, &format!("250 {}\r\n", self.server_name)).await?;
                 } else if secure {
                     let methods = self
                         .mechanisms
@@ -93,9 +97,17 @@ impl Negotiation {
                         })
                         .collect::<Vec<_>>()
                         .join(" ");
-                    wire::send(stream, &format!("250-cauce\r\n250 AUTH {methods}\r\n")).await?;
+                    wire::send(
+                        stream,
+                        &format!("250-{}\r\n250 AUTH {methods}\r\n", self.server_name),
+                    )
+                    .await?;
                 } else {
-                    wire::send(stream, "250-cauce\r\n250 STARTTLS\r\n").await?;
+                    wire::send(
+                        stream,
+                        &format!("250-{}\r\n250 STARTTLS\r\n", self.server_name),
+                    )
+                    .await?;
                 }
             }
             "STARTTLS" if !secure && args.is_empty() => {
@@ -332,6 +344,43 @@ pub(super) async fn authentication_reply(
     wire::send(stream, &line).await
 }
 
+pub(super) async fn backend_greeting(protocol: Protocol, origin: &mut Wire) -> Result<()> {
+    match protocol {
+        Protocol::Smtp => smtp_reply(origin, "220").await?,
+        Protocol::Imap => ensure!(
+            prefixed(&wire::line(origin).await?, "* OK"),
+            "unexpected IMAP greeting"
+        ),
+        Protocol::Pop3 => pop_ok(origin).await?,
+    }
+    Ok(())
+}
+
+pub(super) async fn backend_starttls(protocol: Protocol, origin: &mut Wire) -> Result<()> {
+    backend_greeting(protocol, origin).await?;
+    match protocol {
+        Protocol::Smtp => {
+            wire::send(origin, "EHLO cauce.invalid\r\n").await?;
+            smtp_reply(origin, "250").await?;
+            wire::send(origin, "STARTTLS\r\n").await?;
+            smtp_reply(origin, "220").await?;
+        }
+        Protocol::Imap => {
+            wire::send(origin, "cauce-tls STARTTLS\r\n").await?;
+            imap_ok(origin, "cauce-tls OK").await?;
+        }
+        Protocol::Pop3 => {
+            wire::send(origin, "STLS\r\n").await?;
+            pop_ok(origin).await?;
+        }
+    }
+    ensure!(
+        origin.buffer().is_empty(),
+        "unexpected mail backend bytes before TLS"
+    );
+    Ok(())
+}
+
 pub(super) async fn backend_login(
     protocol: Protocol,
     origin: &mut Wire,
@@ -339,7 +388,6 @@ pub(super) async fn backend_login(
 ) -> Result<()> {
     match protocol {
         Protocol::Smtp => {
-            smtp_reply(origin, "220").await?;
             wire::send(origin, "EHLO cauce.invalid\r\n").await?;
             smtp_reply(origin, "250").await?;
             wire::send(
@@ -350,38 +398,37 @@ pub(super) async fn backend_login(
             smtp_reply(origin, "235").await
         }
         Protocol::Imap => {
-            ensure!(
-                prefixed(&wire::line(origin).await?, "* OK"),
-                "unexpected IMAP greeting"
-            );
             let command = format!(
                 "cauce LOGIN {} {}\r\n",
                 wire::quote_imap(&credentials.user),
                 wire::quote_imap(&credentials.password)
             );
             wire::send(origin, &command).await?;
-            for _ in 0..32 {
-                let reply = wire::line(origin).await?;
-                if !reply.starts_with("* ") {
-                    ensure!(prefixed(&reply, "cauce OK"), "IMAP authentication failed");
-                    return Ok(());
-                }
-                ensure!(!prefixed(&reply, "* BYE"), "IMAP backend closed");
-            }
-            anyhow::bail!("IMAP backend response limit")
+            imap_ok(origin, "cauce OK").await
         }
         Protocol::Pop3 => {
             ensure!(
                 !credentials.user.contains(' '),
                 "invalid POP3 backend username"
             );
-            pop_ok(origin).await?;
             wire::send(origin, &format!("USER {}\r\n", credentials.user)).await?;
             pop_ok(origin).await?;
             wire::send(origin, &format!("PASS {}\r\n", credentials.password)).await?;
             pop_ok(origin).await
         }
     }
+}
+
+async fn imap_ok(origin: &mut Wire, expected: &str) -> Result<()> {
+    for _ in 0..32 {
+        let reply = wire::line(origin).await?;
+        if !reply.starts_with("* ") {
+            ensure!(prefixed(&reply, expected), "IMAP backend rejected command");
+            return Ok(());
+        }
+        ensure!(!prefixed(&reply, "* BYE"), "IMAP backend closed");
+    }
+    anyhow::bail!("IMAP backend response limit")
 }
 
 async fn smtp_reply(origin: &mut Wire, code: &str) -> Result<()> {

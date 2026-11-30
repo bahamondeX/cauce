@@ -11,6 +11,9 @@ def main():
     definitions = json.loads((ROOT / "compatibility/semantic-foundations.json").read_text())
     rows = [json.loads(line) for line in (ROOT / "compatibility/nginx-gap-backlog.jsonl").read_text().splitlines()]
 
+    contracts = {entry["registration"]: entry["family"] for entry in map(json.loads,
+        (ROOT / "compatibility/reviewed-scalar-contracts.jsonl").read_text().splitlines())}
+
     def prerequisites(group, active=()):
         if group in active:
             raise ValueError(f"cyclic semantic dependency at {group}")
@@ -44,11 +47,12 @@ def main():
             for group in all_groups:
                 nodes[group]["transitive_oss"] += 1
         registrations[row["task_id"]] = {
-            "depends_on": sorted(direct), "source": row["source"], "line": row["registration"]["line"],
+            "hypothesized_dependencies": sorted(direct), "source": row["source"], "line": row["registration"]["line"],
+            "reviewed_parser_family": contracts.get(row["task_id"]),
         }
     if len(registrations) != 824:
         raise ValueError("registration denominator drift")
-    print(json.dumps({"version": 1, "reference": "NGINX OSS 1.30.8",
+    print(json.dumps({"version": 2, "reference": "NGINX OSS 1.30.8",
                       "groups": nodes, "registrations": registrations,
                       "configure_patterns": sorted(row["option"] for row in rows if row["kind"] == "configure")},
                      sort_keys=True, separators=(",", ":")))

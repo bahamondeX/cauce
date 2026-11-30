@@ -3,6 +3,7 @@
 import contextlib
 import http.client
 import ipaddress
+import json
 import os
 from pathlib import Path
 import signal
@@ -301,6 +302,878 @@ class StreamTests(unittest.TestCase):
         self.assertEqual(send_half_close(failover, b"x"), b"Bx")
         self.assertEqual(self.metric("tcp_upstream_failures_total"), 1)
 
+    @unittest.skipUnless(NGINX, "set NGINX to the pinned NGINX 1.30.8 binary")
+    def test_nginx_weighted_least_connections(self):
+        class Greeting(socketserver.BaseRequestHandler):
+            def handle(self):
+                self.request.sendall(self.server.marker)
+                recv_all(self.request)
+
+        a, b = [start_server(self.stack, ThreadTcp, Greeting) for _ in range(2)]
+        a.marker, b.marker = b"A", b"B"
+        a_port, b_port = a.server_address[1], b.server_address[1]
+        cauce_port, nginx_port = free_port(), free_port()
+        config = group("least", endpoint(a_port) + ", weight = 2",
+                       endpoint(b_port), balance="least_connections")
+        self.serve(config + tcp_config(cauce_port, "least", 'idle_timeout = "5s"'))
+        reference = self.tmp / "least.conf"
+        reference.write_text(f"""daemon off;
+master_process off;
+pid {self.tmp / "least.pid"};
+error_log stderr notice;
+events {{ worker_connections 32; }}
+stream {{
+    upstream least {{
+        least_conn;
+        server 127.0.0.1:{a_port} weight=2;
+        server 127.0.0.1:{b_port};
+    }}
+    server {{ listen 127.0.0.1:{nginx_port}; proxy_pass least; }}
+}}
+""")
+        log = self.tmp / "least.log"
+        start_process(self.stack, [NGINX, "-p", str(self.tmp), "-c", str(reference),
+                                   "-e", "stderr"], log)
+        try:
+            eventual(lambda: "nginx/1.30.8" in log.read_text())
+        except AssertionError:
+            self.fail(log.read_text())
+        for port in (cauce_port, nginx_port):
+            with contextlib.ExitStack() as sessions:
+                held = [sessions.enter_context(tcp(port)) for _ in range(3)]
+                # Connects can be scheduled out of order. The weight ratio
+                # still assigns two outstanding sessions to A and one to B.
+                self.assertCountEqual([client.recv(1) for client in held], [b"A", b"A", b"B"])
+        eventual(lambda: self.metric("tcp_sessions_active") == 0)
+        with tcp(cauce_port) as client:
+            self.assertIn(client.recv(1), (b"A", b"B"))
+
+    @unittest.skipUnless(NGINX, "set NGINX to the pinned NGINX 1.30.8 binary")
+    def test_nginx_directional_tcp_rates(self):
+        origin = start_server(self.stack, ThreadTcp, HalfClose)
+        origin.marker = b""
+        origin_port = origin.server_address[1]
+        upload, download, deadline, nginx_upload, nginx_download = (free_port() for _ in range(5))
+        config = group("rate", endpoint(origin_port))
+        config += tcp_config(upload, "rate", "upload_rate = 1024")
+        config += tcp_config(download, "rate", "download_rate = 1024")
+        config += tcp_config(deadline, "rate", 'upload_rate = 1024\nsession_timeout = "250ms"')
+        self.serve(config)
+        reference = self.tmp / "rate.conf"
+        servers = "".join(
+            f"""server {{
+    listen 127.0.0.1:{port};
+    proxy_pass 127.0.0.1:{origin_port};
+    proxy_half_close on;
+    proxy_{direction}_rate 1024;
+}}
+"""
+            for port, direction in ((nginx_upload, "upload"), (nginx_download, "download"))
+        )
+        reference.write_text(f"""daemon off;
+master_process off;
+pid {self.tmp / "rate.pid"};
+error_log stderr notice;
+events {{ worker_connections 32; }}
+stream {{ {servers} }}
+""")
+        log = self.tmp / "rate.log"
+        start_process(self.stack, [NGINX, "-p", str(self.tmp), "-c", str(reference),
+                                   "-e", "stderr"], log)
+        try:
+            eventual(lambda: "nginx/1.30.8" in log.read_text())
+        except AssertionError:
+            self.fail(log.read_text())
+        payload = bytes(range(256)) * 6
+        for port in (upload, download, nginx_upload, nginx_download):
+            started = time.monotonic()
+            self.assertEqual(send_half_close(port, payload), payload)
+            self.assertGreaterEqual(time.monotonic() - started, 0.85)
+        started = time.monotonic()
+        self.assertEqual(send_half_close(deadline, payload), b"")
+        self.assertLess(time.monotonic() - started, 0.9)
+
+    @unittest.skipUnless(NGINX, "set NGINX to the pinned NGINX 1.30.8 binary")
+    def test_nginx_udp_rate_datagram_integrity(self):
+        origin = start_server(self.stack, socketserver.UDPServer, Udp)
+        origin_port = origin.server_address[1]
+        upload, download, nginx_upload, nginx_download = (
+            free_port(kind=socket.SOCK_DGRAM) for _ in range(4)
+        )
+        config = group("rate", endpoint(origin_port))
+        config += udp_config(upload, "rate", "upload_rate = 512")
+        config += udp_config(download, "rate", "download_rate = 512")
+        self.serve(config)
+        reference = self.tmp / "udp-rate.conf"
+        servers = "".join(
+            f"""server {{
+    listen 127.0.0.1:{port} udp;
+    proxy_pass 127.0.0.1:{origin_port};
+    proxy_responses 2;
+    proxy_{direction}_rate 512;
+}}
+"""
+            for port, direction in ((nginx_upload, "upload"), (nginx_download, "download"))
+        )
+        reference.write_text(f"""daemon off;
+master_process off;
+pid {self.tmp / "udp-rate.pid"};
+error_log stderr notice;
+events {{ worker_connections 32; }}
+stream {{ {servers} }}
+""")
+        log = self.tmp / "udp-rate.log"
+        start_process(self.stack, [NGINX, "-p", str(self.tmp), "-c", str(reference),
+                                   "-e", "stderr"], log)
+        try:
+            eventual(lambda: "nginx/1.30.8" in log.read_text())
+        except AssertionError:
+            self.fail(log.read_text())
+        packets = (b"a" * 1024, b"b" * 1024)
+        for case, port in (("cauce_upload", upload), ("cauce_download", download),
+                           ("nginx_upload", nginx_upload), ("nginx_download", nginx_download)):
+            with self.subTest(case=case):
+                client = self.udp()
+                client.settimeout(3)
+                client.sendto(packets[0], ("127.0.0.1", port))
+                self.assertEqual(client.recv(2048), packets[0])
+                started = time.monotonic()
+                client.sendto(packets[1], ("127.0.0.1", port))
+                if port == nginx_upload:
+                    # The reference's shared UDP socket discards a datagram
+                    # that arrives while its read handler is rate-delayed.
+                    client.settimeout(2.3)
+                    with self.assertRaises(socket.timeout):
+                        client.recv(2048)
+                    client.sendto(packets[1], ("127.0.0.1", port))
+                    self.assertEqual(client.recv(2048), packets[1])
+                else:
+                    self.assertEqual(client.recv(2048), packets[1])
+                    self.assertGreaterEqual(time.monotonic() - started, 1.8)
+
+    @unittest.skipUnless(NGINX, "set NGINX to the pinned NGINX 1.30.8 binary")
+    def test_nginx_udp_idle_timeout_reopens_same_client_tuple(self):
+        class ObservedEcho(socketserver.BaseRequestHandler):
+            def handle(self):
+                packet, sock = self.request
+                self.server.peers[packet] = self.client_address
+                sock.sendto(packet, self.client_address)
+
+        origin = start_server(self.stack, ThreadUdp, ObservedEcho)
+        origin.peers = {}
+        local, reference_port = (free_port(kind=socket.SOCK_DGRAM) for _ in range(2))
+        self.serve(group("idle", endpoint(origin.server_address[1]))
+                   + udp_config(local, "idle", 'idle_timeout = "1s"'))
+        reference = self.tmp / "udp-idle.conf"
+        reference.write_text(f"""daemon off;
+master_process off;
+pid {self.tmp / "udp-idle.pid"};
+error_log stderr info;
+events {{ worker_connections 32; }}
+stream {{
+    server {{
+        listen 127.0.0.1:{reference_port} udp;
+        proxy_pass 127.0.0.1:{origin.server_address[1]};
+        proxy_timeout 1s;
+    }}
+}}
+""")
+        log = self.tmp / "udp-idle.log"
+        start_process(self.stack, [NGINX, "-p", str(self.tmp), "-c", str(reference), "-e", "stderr"], log)
+        eventual(lambda: "nginx/1.30.8" in log.read_text())
+        for engine, port in (("cauce", local), ("nginx", reference_port)):
+            client = self.udp(ip="127.0.0.1")
+            client.settimeout(.75)
+            client.connect(("127.0.0.1", port))
+            client_tuple = client.getsockname()
+            first, second, third = (f"{engine}-{i}".encode() for i in range(3))
+
+            def exchange(packet):
+                client.send(packet)
+                self.assertEqual(client.recv(128), packet)
+
+            exchange(first)
+            exchange(second)
+            self.assertEqual(origin.peers[first], origin.peers[second])
+            if engine == "cauce":
+                self.assertEqual(self.metric("udp_sessions_active"), 1)
+                eventual(lambda: self.metric("udp_sessions_active") == 0)
+                witness = "udp_sessions_active:1->0"
+            else:
+                self.assertNotIn("udp timed out", log.read_text())
+                eventual(lambda: "udp timed out, packets from/to client:2/2" in log.read_text())
+                witness = "udp timed out:2/2"
+            exchange(third)
+            self.assertEqual(client.getsockname(), client_tuple)
+            if engine == "cauce":
+                self.assertEqual(self.metric("udp_sessions_active"), 1)
+            else:
+                eventual(lambda: "udp timed out, packets from/to client:1/1" in log.read_text())
+            print(json.dumps({"engine": engine, "idle_timeout_ms": 1000,
+                              "reused_before_idle": True, "expiry_witness": witness,
+                              "same_client_tuple": True, "reopened_after_idle": True,
+                              "echo_datagrams": [packet.decode() for packet in (first, second, third)]}))
+        self.assertEqual(len(origin.peers), 6)
+
+    def test_udp_weighted_least_connections(self):
+        class Tagged(socketserver.BaseRequestHandler):
+            def handle(self):
+                payload, upstream = self.request
+                upstream.sendto(self.server.marker + payload, self.client_address)
+
+        a, b = [start_server(self.stack, ThreadUdp, Tagged) for _ in range(2)]
+        a.marker, b.marker = b"A", b"B"
+        port = free_port(kind=socket.SOCK_DGRAM)
+        config = group("least", endpoint(a.server_address[1]) + ", weight = 2",
+                       endpoint(b.server_address[1]), balance="least_connections")
+        self.serve(config + udp_config(port, "least", 'idle_timeout = "500ms"'))
+        clients = [self.udp() for _ in range(3)]
+        for client, expected in zip(clients, (b"A", b"B", b"A")):
+            client.sendto(b"x", ("127.0.0.1", port))
+            self.assertEqual(client.recv(16), expected + b"x")
+        self.assertEqual(self.metric("udp_sessions_active"), 3)
+        eventual(lambda: self.metric("udp_sessions_active") == 0)
+        clients[0].sendto(b"x", ("127.0.0.1", port))
+        self.assertEqual(clients[0].recv(16), b"Bx")
+
+    @unittest.skipUnless(NGINX, "set NGINX to the pinned NGINX 1.30.8 binary")
+    def test_nginx_backup_upstreams(self):
+        primary, backup = [start_server(self.stack, ThreadTcp, HalfClose) for _ in range(2)]
+        primary.marker, backup.marker = b"primary:", b"backup:"
+        primary_port, backup_port = primary.server_address[1], backup.server_address[1]
+        offline, cauce_live, cauce_offline, nginx_live, nginx_offline = (free_port() for _ in range(5))
+        reserve = endpoint(backup_port) + ", backup = true, weight = 100"
+        config = group("live", reserve, endpoint(primary_port))
+        config += group("offline", reserve, endpoint(offline))
+        config += tcp_config(cauce_live, "live", "connect_attempts = 2")
+        config += tcp_config(cauce_offline, "offline", "connect_attempts = 2")
+        self.serve(config)
+        reference = self.tmp / "backup.conf"
+        reference.write_text(f"""daemon off;
+master_process off;
+pid {self.tmp / "backup.pid"};
+error_log stderr notice;
+events {{ worker_connections 32; }}
+stream {{
+    upstream live {{
+        server 127.0.0.1:{backup_port} backup weight=100;
+        server 127.0.0.1:{primary_port};
+    }}
+    upstream offline {{
+        server 127.0.0.1:{backup_port} backup weight=100;
+        server 127.0.0.1:{offline};
+    }}
+    server {{ listen 127.0.0.1:{nginx_live}; proxy_pass live; proxy_half_close on; }}
+    server {{ listen 127.0.0.1:{nginx_offline}; proxy_pass offline; proxy_half_close on; }}
+}}
+""")
+        log = self.tmp / "backup.log"
+        start_process(self.stack, [NGINX, "-p", str(self.tmp), "-c", str(reference),
+                                   "-e", "stderr"], log)
+        try:
+            eventual(lambda: send_half_close(nginx_live, b"ready") == b"primary:ready")
+        except AssertionError:
+            self.fail(log.read_text())
+        for port in (cauce_live, nginx_live):
+            self.assertEqual(send_half_close(port, b"request"), b"primary:request")
+        for port in (cauce_offline, nginx_offline):
+            self.assertEqual(send_half_close(port, b"request"), b"backup:request")
+        self.assertEqual(self.metric("tcp_upstream_failures_total"), 1)
+        self.assertIn(f"127.0.0.1:{offline}", log.read_text())
+
+    @unittest.skipUnless(NGINX, "set NGINX to the pinned NGINX 1.30.8 binary")
+    def test_nginx_stream_access_rules(self):
+        origin = start_server(self.stack, ThreadTcp, HalfClose)
+        origin.marker = b"upstream:"
+        origin_port = origin.server_address[1]
+        inherited, override, fallback, nginx_inherited, nginx_override, nginx_fallback = (
+            free_port() for _ in range(6)
+        )
+        config = '[stream]\naccess = [{ allow = false, source = "127.0.0.0/8" }, { allow = true, source = "all" }]\n'
+        config += group("access", endpoint(origin_port))
+        config += tcp_config(inherited, "access")
+        config += tcp_config(override, "access",
+                             'access = [{ allow = true, source = "127.0.0.1" }, { allow = false, source = "all" }]')
+        config += tcp_config(fallback, "access", 'access = [{ allow = false, source = "192.0.2.0/24" }]')
+        self.serve(config)
+        reference = self.tmp / "access.conf"
+        reference.write_text(f"""daemon off;
+master_process off;
+pid {self.tmp / "access.pid"};
+error_log stderr notice;
+events {{ worker_connections 32; }}
+stream {{
+    deny 127.0.0.0/8;
+    allow all;
+    server {{ listen 127.0.0.1:{nginx_inherited}; proxy_pass 127.0.0.1:{origin_port}; }}
+    server {{
+        listen 127.0.0.1:{nginx_override};
+        allow 127.0.0.1;
+        deny all;
+        proxy_pass 127.0.0.1:{origin_port};
+        proxy_half_close on;
+    }}
+    server {{
+        listen 127.0.0.1:{nginx_fallback};
+        deny 192.0.2.0/24;
+        proxy_pass 127.0.0.1:{origin_port};
+        proxy_half_close on;
+    }}
+}}
+""")
+        log = self.tmp / "access.log"
+        start_process(self.stack, [NGINX, "-p", str(self.tmp), "-c", str(reference),
+                                   "-e", "stderr"], log)
+        try:
+            eventual(lambda: "nginx/1.30.8" in log.read_text())
+        except AssertionError:
+            self.fail(log.read_text())
+        for port in (inherited, nginx_inherited):
+            with tcp(port) as client:
+                self.assertEqual(client.recv(1), b"")
+        for port in (override, fallback, nginx_override, nginx_fallback):
+            self.assertEqual(send_half_close(port, b"request"), b"upstream:request")
+
+    @unittest.skipUnless(NGINX, "set NGINX to the pinned NGINX 1.30.8 binary")
+    def test_nginx_stream_static_return(self):
+        plain, empty, reference_plain, reference_empty = (free_port() for _ in range(4))
+        config = (f'[[stream.tcp]]\nlisten = "{address(plain)}"\nreturn_text = "hello\\r\\n"\n'
+                  f'[[stream.tcp]]\nlisten = "{address(empty)}"\nreturn_text = ""\n')
+        self.serve(config)
+        reference = self.tmp / "return.conf"
+        reference.write_text(f"""daemon off;
+master_process off;
+pid {self.tmp / "return.pid"};
+error_log stderr notice;
+events {{ worker_connections 32; }}
+stream {{
+    server {{ listen 127.0.0.1:{reference_plain}; return "hello\\r\\n"; }}
+    server {{ listen 127.0.0.1:{reference_empty}; return ""; }}
+}}
+""")
+        log = self.tmp / "return.log"
+        start_process(self.stack, [NGINX, "-p", str(self.tmp), "-c", str(reference), "-e", "stderr"], log)
+        try:
+            eventual(lambda: "nginx/1.30.8" in log.read_text())
+        except AssertionError:
+            self.fail(log.read_text())
+        for port, payload in ((plain, b"hello\r\n"), (reference_plain, b"hello\r\n"),
+                              (empty, b""), (reference_empty, b"")):
+            with tcp(port) as client:
+                self.assertEqual(recv_all(client), payload)
+
+    @unittest.skipUnless(NGINX, "set NGINX to the pinned NGINX 1.30.8 binary")
+    def test_nginx_stream_realip_return_variables(self):
+        local, reference_port, untrusted = (free_port() for _ in range(3))
+        expression = ("${remote_addr}:$remote_port|${realip_remote_addr}:$realip_remote_port"
+                      "|$server_addr|$proxy_protocol_addr:$proxy_protocol_port")
+        config = ""
+        for port, trusted in ((local, "127.0.0.1/32"), (untrusted, "192.0.2.0/24")):
+            config += f'''
+[[stream.tcp]]
+listen = "{address(port)}"
+return_expression = "{expression}"
+[stream.tcp.options]
+proxy_in = {{ trusted_peers = ["{trusted}"] }}
+'''
+        self.serve(config)
+        reference = self.tmp / "realip-return.conf"
+        reference.write_text(f"""daemon off;
+master_process off;
+pid {self.tmp / "realip-return.pid"};
+error_log stderr notice;
+events {{ worker_connections 32; }}
+stream {{
+    server {{
+        listen 127.0.0.1:{reference_port} proxy_protocol;
+        set_real_ip_from 127.0.0.1;
+        return "{expression}";
+    }}
+}}
+""")
+        log = self.tmp / "realip-return.log"
+        start_process(self.stack, [NGINX, "-p", str(self.tmp), "-c", str(reference), "-e", "stderr"], log)
+        try:
+            eventual(lambda: "nginx/1.30.8" in log.read_text())
+        except AssertionError:
+            self.fail(log.read_text())
+        for port in (local, reference_port):
+            with tcp(port) as client:
+                socket_port = client.getsockname()[1]
+                client.sendall(f"PROXY TCP4 192.0.2.1 198.51.100.1 5050 {port}\r\n".encode())
+                expected = f"192.0.2.1:5050|127.0.0.1:{socket_port}|127.0.0.1|192.0.2.1:5050"
+                self.assertEqual(recv_all(client), expected.encode())
+            with tcp(port) as client:
+                socket_port = client.getsockname()[1]
+                client.sendall(b"PROXY UNKNOWN\r\n")
+                expected = f"127.0.0.1:{socket_port}|127.0.0.1:{socket_port}|127.0.0.1|:"
+                self.assertEqual(recv_all(client), expected.encode())
+        with tcp(untrusted) as client:
+            self.assertEqual(client.recv(1), b"")
+
+    @unittest.skipUnless(NGINX, "set NGINX to the pinned NGINX 1.30.8 binary")
+    def test_nginx_stream_access_gates_chained_map_return(self):
+        allowed, denied, reference_allowed, reference_denied = (free_port() for _ in range(4))
+        maps = """
+[stream.maps.classification]
+source = "$remote_addr"
+default = "remote"
+entries = [{ key = "127.0.0.1", value = "local" }]
+
+[stream.maps.tier]
+source = "$classification"
+default = "other"
+entries = [{ key = "local", value = "trusted:$classification" }]
+"""
+        config = '[stream]\naccess = [{ allow = false, source = "all" }]\n' + maps
+        for listen in (allowed, denied):
+            config += f"""
+[[stream.tcp]]
+listen = "{address(listen)}"
+return_expression = "tier:$tier"
+"""
+            if listen == allowed:
+                config += '[stream.tcp.options]\naccess = [{ allow = true, source = "127.0.0.1" }, { allow = false, source = "all" }]\n'
+        self.serve(config)
+
+        reference = self.tmp / "map-access-return.conf"
+        reference.write_text(f"""daemon off;
+master_process off;
+pid {self.tmp / "map-access-return.pid"};
+error_log stderr notice;
+events {{ worker_connections 32; }}
+stream {{
+    deny all;
+    map $remote_addr $classification {{ default remote; 127.0.0.1 local; }}
+    map $classification $tier {{ default other; local "trusted:$classification"; }}
+    server {{
+        listen 127.0.0.1:{reference_allowed};
+        allow 127.0.0.1;
+        deny all;
+        return "tier:$tier";
+    }}
+    server {{ listen 127.0.0.1:{reference_denied}; return "tier:$tier"; }}
+}}
+""")
+        log = self.tmp / "map-access-return.log"
+        start_process(self.stack, [NGINX, "-p", str(self.tmp), "-c", str(reference), "-e", "stderr"], log)
+        eventual(lambda: "nginx/1.30.8" in log.read_text())
+        for engine, positive, negative in (("cauce", allowed, denied),
+                                           ("nginx", reference_allowed, reference_denied)):
+            with socket.create_connection(("127.0.0.1", positive), timeout=2) as client:
+                returned = recv_all(client)
+                self.assertEqual(returned, b"tier:trusted:local")
+            with socket.create_connection(("127.0.0.1", negative), timeout=2) as client:
+                absent = recv_all(client)
+                self.assertEqual(absent, b"")
+            print(json.dumps({"engine": engine, "allowed_return": returned.decode(),
+                              "denied_return": absent.decode(), "denied_orderly_eof": True}))
+
+    def test_stream_map_chain_and_configuration_rejections(self):
+        local = free_port()
+        listener = f"""
+[[stream.tcp]]
+listen = "{address(local)}"
+return_expression = "tier:$tier"
+"""
+        valid = """
+[stream.maps.tier]
+source = "$classification"
+default = "other"
+entries = [{ key = "local", value = "trusted:$classification" }]
+[stream.maps.classification]
+source = "$remote_addr"
+default = "remote"
+entries = [{ key = "127.0.0.1", value = "local" }]
+"""
+        self.serve(valid + listener)
+        self.assertEqual(send_half_close(local, b""), b"tier:trusted:local")
+
+        nodes = []
+        for index in range(13):
+            source = f"$m{index + 1:02d}" if index < 12 else "$remote_addr"
+            nodes.append(f'\n[stream.maps.m{index:02d}]\nsource = "{source}"\nentries = []\n')
+        too_deep = "".join(nodes)
+        for maps, expected in (
+            (valid.replace('value = "local"', 'value = "$tier"'), "Stream map dependency cycle"),
+            (valid.replace('source = "$classification"', 'source = "$missing"'), "undefined Stream variable"),
+            (too_deep, "Stream map dependency depth exceeded"),
+        ):
+            with self.subTest(expected=expected):
+                rejected = self.tmp / "rejected.toml"
+                write_config(rejected, self.admin, maps + listener)
+                result = subprocess.run([CAUCE, "check", rejected], capture_output=True, text=True, timeout=5)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(expected, result.stderr)
+
+        if NGINX:
+            reference_port = free_port()
+            reference = self.tmp / "chain.conf"
+            reference.write_text(f"""daemon off; master_process off;
+pid {self.tmp / "chain.pid"};
+error_log stderr notice;
+events {{ worker_connections 32; }}
+stream {{
+    map $remote_addr $classification {{ default remote; 127.0.0.1 local; }}
+    map $classification $tier {{ default other; local "trusted:$classification"; }}
+    server {{ listen 127.0.0.1:{reference_port}; return "tier:$tier"; }}
+}}
+""")
+            log = self.tmp / "chain.log"
+            start_process(self.stack, [NGINX, "-p", str(self.tmp), "-c", str(reference), "-e", "stderr"], log)
+            eventual(lambda: "nginx/1.30.8" in log.read_text())
+            self.assertEqual(send_half_close(reference_port, b""), b"tier:trusted:local")
+            print("Cauce and NGINX OSS 1.30.8 returned the exact chained map value")
+
+    @unittest.skipUnless(NGINX, "set NGINX to the pinned NGINX 1.30.8 binary")
+    def test_nginx_stream_map_match_precedence(self):
+        local, reference_port = free_port(), free_port()
+        self.serve(f'''
+[stream.maps.class]
+source = "$remote_addr"
+default = "other"
+entries = [
+    {{ key = "192.0.2.1", value = "exact:$remote_port" }},
+    {{ key = "^192[.]0[.]2[.]", match = "regex", value = "first" }},
+    {{ key = "^192", match = "regex", value = "second" }},
+]
+[stream.maps.host_match]
+source = "${{remote_addr}}.CLIENT.TEST."
+hostnames = true
+default = "other"
+entries = [
+    {{ key = "192.0.2.1.client.test", value = "exact" }},
+    {{ key = "*.2.client.test", value = "long" }},
+    {{ key = "*.client.test", value = "short" }},
+]
+[[stream.tcp]]
+listen = "{address(local)}"
+return_expression = "$class|$host_match|$class"
+[stream.tcp.options]
+proxy_in = {{ trusted_peers = ["127.0.0.1/32"] }}
+''')
+        reference = self.tmp / "map.conf"
+        reference.write_text(f"""daemon off;
+master_process off;
+pid {self.tmp / "map.pid"};
+error_log stderr notice;
+events {{ worker_connections 32; }}
+stream {{
+    map $remote_addr $class {{
+        default other;
+        192.0.2.1 "exact:$remote_port";
+        ~^192[.]0[.]2[.] first;
+        ~^192 second;
+    }}
+    map "${{remote_addr}}.CLIENT.TEST." $host_match {{
+        hostnames;
+        default other;
+        192.0.2.1.client.test exact;
+        *.2.client.test long;
+        *.client.test short;
+    }}
+    server {{
+        listen 127.0.0.1:{reference_port} proxy_protocol;
+        set_real_ip_from 127.0.0.1;
+        return "$class|$host_match|$class";
+    }}
+}}
+""")
+        log = self.tmp / "map.log"
+        start_process(self.stack, [NGINX, "-p", str(self.tmp), "-c", str(reference), "-e", "stderr"], log)
+        try:
+            eventual(lambda: "nginx/1.30.8" in log.read_text())
+        except AssertionError:
+            self.fail(log.read_text())
+        for port in (local, reference_port):
+            for source, expected in (("192.0.2.1", b"exact:5050|exact|exact:5050"),
+                                     ("192.0.2.2", b"first|long|first"),
+                                     ("198.51.100.1", b"other|short|other")):
+                header = f"PROXY TCP4 {source} 127.0.0.1 5050 {port}\r\n".encode()
+                self.assertEqual(send_half_close(port, header), expected)
+
+    def test_stream_return_respects_trusted_proxy_access(self):
+        port = free_port()
+        self.serve(f'''
+[[stream.tcp]]
+listen = "{address(port)}"
+return_text = "hello"
+[stream.tcp.options]
+proxy_in = {{ trusted_peers = ["127.0.0.1/32"] }}
+access = [{{ allow = true, source = "192.0.2.0/24" }}, {{ allow = false, source = "all" }}]
+''')
+        for source, response in (("192.0.2.1", b"hello"), ("198.51.100.1", b"")):
+            header = f"PROXY TCP4 {source} 127.0.0.1 5000 {port}\r\n".encode()
+            self.assertEqual(send_half_close(port, header), response)
+        self.assertEqual(self.metric("tcp_sessions_rejected_total"), 1)
+
+    @unittest.skipUnless(NGINX, "set NGINX to the pinned NGINX 1.30.8 binary")
+    def test_nginx_stream_limit_conn_zone_across_listeners(self):
+        origin = start_server(self.stack, ThreadTcp, Echo)
+        origin_port = origin.server_address[1]
+        cauce_a, cauce_b, nginx_a, nginx_b = (free_port() for _ in range(4))
+        config = '[stream]\nlimit_conn_zones = ["peer"]\nlimit_conn = [{ zone = "peer", connections = 1 }]\n'
+        config += group("echo", endpoint(origin_port))
+        config += tcp_config(cauce_a, "echo") + tcp_config(cauce_b, "echo")
+        self.serve(config)
+        reference = self.tmp / "limit.conf"
+        reference.write_text(f"""daemon off;
+master_process off;
+pid {self.tmp / "limit.pid"};
+error_log stderr notice;
+events {{ worker_connections 32; }}
+stream {{
+    limit_conn_zone $binary_remote_addr zone=peer:1m;
+    limit_conn peer 1;
+    server {{ listen 127.0.0.1:{nginx_a}; proxy_pass 127.0.0.1:{origin_port}; proxy_half_close on; }}
+    server {{ listen 127.0.0.1:{nginx_b}; proxy_pass 127.0.0.1:{origin_port}; proxy_half_close on; }}
+}}
+""")
+        log = self.tmp / "limit.log"
+        start_process(self.stack, [NGINX, "-p", str(self.tmp), "-c", str(reference), "-e", "stderr"], log)
+        try:
+            eventual(lambda: "nginx/1.30.8" in log.read_text())
+        except AssertionError:
+            self.fail(log.read_text())
+        for implementation, first, other in (
+            ("Cauce", cauce_a, cauce_b), ("NGINX", nginx_a, nginx_b),
+        ):
+            with self.subTest(implementation=implementation):
+                with tcp(first) as held:
+                    held.sendall(b"x")
+                    self.assertEqual(held.recv(1), b"x")
+                    with tcp(other) as denied:
+                        self.assertEqual(denied.recv(1), b"")
+                    held.sendall(b"y")
+                    self.assertEqual(held.recv(1), b"y")
+                eventual(lambda: send_half_close(other, b"recovered") == b"recovered")
+
+    def test_stream_limit_conn_retains_tcp_udp_and_proxy_keys(self):
+        origin = start_server(self.stack, ThreadTcp, Echo)
+        udp_origin = start_server(self.stack, ThreadUdp, Udp)
+        raw, proxy = (free_port() for _ in range(2))
+        datagram = free_port(kind=socket.SOCK_DGRAM)
+        config = '[stream]\nlimit_conn_zones = ["peer"]\nlimit_conn = [{ zone = "peer", connections = 1 }]\n'
+        config += group("tcp", endpoint(origin.server_address[1]))
+        config += group("udp", endpoint(udp_origin.server_address[1]))
+        config += tcp_config(raw, "tcp")
+        config += tcp_config(proxy, "tcp", 'proxy_in = { trusted_peers = ["127.0.0.1/32"] }')
+        config += udp_config(datagram, "udp", 'idle_timeout = "400ms"')
+        proc = self.serve(config)
+        client = self.udp()
+        client.settimeout(0.15)
+
+        def udp_probe():
+            client.sendto(b"x", ("127.0.0.1", datagram))
+            return client.recv(1) == b"x"
+
+        with tcp(raw) as held:
+            held.sendall(b"x")
+            self.assertEqual(held.recv(1), b"x")
+            with self.assertRaises(socket.timeout):
+                udp_probe()
+            header = f"PROXY TCP4 192.0.2.1 127.0.0.1 5000 {proxy}\r\n".encode()
+            self.assertEqual(send_half_close(proxy, header + b"forwarded"), b"forwarded")
+            proc.send_signal(signal.SIGHUP)
+            eventual(lambda: '"config_version":2' in (self.tmp / "cauce.log").read_text())
+            with tcp(raw) as denied:
+                self.assertEqual(denied.recv(1), b"")
+            held.sendall(b"x")
+            self.assertEqual(held.recv(1), b"x")
+        eventual(udp_probe)
+        with tcp(raw) as denied:
+            self.assertEqual(denied.recv(1), b"")
+        eventual(lambda: self.metric("udp_sessions_active") == 0)
+        self.assertEqual(send_half_close(raw, b"released"), b"released")
+
+    def test_stream_session_logging_counts_bytes_and_respects_disable(self):
+        origin = start_server(self.stack, ThreadTcp, Echo)
+        datagrams = start_server(self.stack, ThreadUdp, Udp)
+        plain, proxy, quiet = (free_port() for _ in range(3))
+        udp = free_port(kind=socket.SOCK_DGRAM)
+        spec = "[stream]\nsession_log = true\n"
+        spec += group("tcp", endpoint(origin.server_address[1]))
+        spec += group("udp", endpoint(datagrams.server_address[1]))
+        spec += tcp_config(plain, "tcp")
+        spec += tcp_config(proxy, "tcp", '''
+idle_timeout = "250ms"
+proxy_in = { trusted_peers = ["127.0.0.1/32"] }
+''')
+        spec += tcp_config(quiet, "tcp", "session_log = false")
+        spec += udp_config(udp, "udp", 'idle_timeout = "250ms"')
+        self.serve(spec)
+        payload = b"fixture-private-payload"
+        self.assertEqual(send_half_close(plain, payload), payload)
+        self.assertEqual(send_half_close(quiet, payload), payload)
+        with tcp(proxy) as client, client.makefile("rb") as response:
+            physical_port = client.getsockname()[1]
+            header = f"PROXY TCP4 192.0.2.1 127.0.0.1 5000 {proxy}\r\n".encode()
+            client.sendall(header + payload)
+            self.assertEqual(response.read(len(payload)), payload)
+            self.assertEqual(response.read(1), b"")
+        client = self.udp()
+        client.sendto(payload, ("127.0.0.1", udp))
+        self.assertEqual(client.recv(64), payload)
+        log = self.tmp / "cauce.log"
+
+        def events():
+            return [json.loads(line) for line in log.read_text().splitlines()
+                    if '"event":"stream_session"' in line and line.endswith("}")]
+
+        eventual(lambda: len(events()) >= 3)
+        events_by_port = {event["listener"]: event for event in events()}
+        self.assertEqual(set(events_by_port), {address(plain), address(proxy), address(udp)})
+        for event in events_by_port.values():
+            self.assertEqual((event["upload_bytes"], event["download_bytes"]), (len(payload),) * 2)
+        timed_out = events_by_port[address(proxy)]
+        self.assertEqual(timed_out["outcome"], "failed")
+        self.assertEqual(timed_out["socket_peer"], address(physical_port))
+        self.assertEqual(timed_out["client"], "192.0.2.1:5000")
+        self.assertEqual(events_by_port[address(udp)]["protocol"], "udp")
+        self.assertNotIn(payload.decode(), log.read_text())
+        self.assertEqual(self.metric("tcp_log_dropped_total"), 0)
+
+        if NGINX:
+            port = free_port()
+            reference, output = self.tmp / "log.conf", self.tmp / "nginx-access.log"
+            reference.write_text(f"""daemon off;
+master_process off;
+pid {self.tmp / "log.pid"};
+error_log stderr notice;
+events {{ worker_connections 32; }}
+stream {{
+    log_format byte_counts '$bytes_received $bytes_sent';
+    access_log {output} byte_counts;
+    server {{
+        listen 127.0.0.1:{port};
+        proxy_pass 127.0.0.1:{origin.server_address[1]};
+        proxy_half_close on;
+    }}
+}}
+""")
+            reference_log = self.tmp / "log-stderr"
+            start_process(self.stack, [NGINX, "-p", str(self.tmp), "-c", str(reference),
+                                       "-e", "stderr"], reference_log)
+            try:
+                eventual(lambda: "nginx/1.30.8" in reference_log.read_text())
+            except AssertionError:
+                self.fail(reference_log.read_text())
+            self.assertEqual(send_half_close(port, payload), payload)
+            expected = f"{len(payload)} {len(payload)}\n"
+            eventual(lambda: output.read_text() == expected)
+
+    def test_stream_access_uses_trusted_proxy_and_udp_peer(self):
+        origin = start_server(self.stack, ThreadTcp, HalfClose)
+        origin.marker = b"upstream:"
+        datagram = start_server(self.stack, ThreadUdp, Udp)
+        proxy = free_port()
+        udp_denied, udp_allowed = (free_port(kind=socket.SOCK_DGRAM) for _ in range(2))
+        config = group("tcp", endpoint(origin.server_address[1]))
+        config += group("udp", endpoint(datagram.server_address[1]))
+        config += tcp_config(proxy, "tcp", '''
+proxy_in = { trusted_peers = ["127.0.0.1/32"] }
+access = [{ allow = true, source = "192.0.2.0/24" }, { allow = false, source = "all" }]
+''')
+        config += udp_config(udp_denied, "udp", 'access = [{ allow = false, source = "127.0.0.1" }]')
+        config += udp_config(udp_allowed, "udp", 'access = [{ allow = false, source = "192.0.2.0/24" }]')
+        self.serve(config)
+        for source, response in (("192.0.2.1", b"upstream:request"), ("198.51.100.1", b"")):
+            header = f"PROXY TCP4 {source} 127.0.0.1 5000 {proxy}\r\n".encode()
+            self.assertEqual(send_half_close(proxy, header + (b"request" if response else b"")), response)
+        client = self.udp()
+        client.settimeout(0.2)
+        client.sendto(b"request", ("127.0.0.1", udp_denied))
+        with self.assertRaises(socket.timeout):
+            client.recv(32)
+        client.sendto(b"request", ("127.0.0.1", udp_allowed))
+        self.assertEqual(client.recv(32), b"request")
+        self.assertEqual(self.metric("udp_sessions_rejected_total"), 1)
+
+    def test_active_tcp_health_recovery_and_retained_disable(self):
+        class HealthOrigin(HalfClose):
+            def handle(self):
+                self.server.accepts.append(1)
+                super().handle()
+
+        backup = start_server(self.stack, ThreadTcp, HealthOrigin)
+        backup.marker, backup.accepts = b"backup:", []
+        primary_port, listener = free_port(), free_port()
+        spec = group("health", endpoint(primary_port),
+                     endpoint(backup.server_address[1]) + ", backup = true")
+        listener_spec = tcp_config(listener, "health", "max_sessions = 3")
+        config = spec + ('active_health = { interval_ms = "100ms", timeout_ms = "40ms", '
+                         'failures = 2, successes = 2 }\n') + listener_spec
+        proc = self.serve(config)
+        eventual(lambda: len(backup.accepts) >= 4)
+        self.assertEqual(send_half_close(listener, b"down"), b"backup:down")
+        self.assertEqual(self.metric("tcp_upstream_failures_total"), 0)
+
+        primary = start_server(self.stack, ThreadTcp, HealthOrigin, port=primary_port)
+        primary.marker, primary.accepts = b"primary:", []
+        eventual(lambda: len(primary.accepts) >= 3)
+        self.assertEqual(send_half_close(listener, b"up"), b"primary:up")
+        eventual(lambda: self.metric("tcp_sessions_active") == 0)
+        with contextlib.ExitStack() as storm:
+            for _ in range(32):
+                storm.enter_context(tcp(listener))
+            eventual(lambda: self.metric("tcp_sessions_rejected_total") == 29)
+            self.assertEqual(self.metric("tcp_sessions_active"), 3)
+        eventual(lambda: self.metric("tcp_sessions_active") == 0)
+
+        write_config(self.config, self.admin, spec + listener_spec)
+        proc.send_signal(signal.SIGHUP)
+        eventual(lambda: '"config_version":2' in (self.tmp / "cauce.log").read_text())
+        self.assertEqual(send_half_close(listener, b"reload"), b"primary:reload")
+        time.sleep(0.18)
+        accepts = (len(primary.accepts), len(backup.accepts))
+        time.sleep(0.35)
+        self.assertEqual((len(primary.accepts), len(backup.accepts)), accepts)
+
+    def test_preconnect_failover_does_not_replay_after_transmission(self):
+        class DropAfterRead(socketserver.BaseRequestHandler):
+            def handle(self):
+                received.append(self.request.recv(128))
+
+        received = []
+        backup = start_server(self.stack, ThreadTcp, HalfClose)
+        backup.marker = b"backup:"
+        initial = start_server(self.stack, ThreadTcp, DropAfterRead)
+        offline = free_port()
+        recovery, unsafe = free_port(), free_port()
+        config = group("recover", endpoint(offline), endpoint(backup.server_address[1]))
+        config += group("established", endpoint(initial.server_address[1]), endpoint(backup.server_address[1]))
+        config += tcp_config(recovery, "recover", 'connect_attempts = 2')
+        config += tcp_config(unsafe, "established", 'connect_attempts = 2')
+        self.serve(config)
+        self.assertEqual(send_half_close(recovery, b"x"), b"backup:x")
+        self.assertEqual(self.metric("tcp_upstream_failures_total"), 1)
+        self.assertEqual(send_half_close(unsafe, b"once"), b"")
+        self.assertEqual(received, [b"once"])
+
+    def test_connection_breaker_recovers_after_origin_returns(self):
+        offline, listener = free_port(), free_port()
+        config = group("recover", endpoint(offline)).replace(
+            'balance = "weighted_round_robin"',
+            'balance = "weighted_round_robin"\n'
+            'connect_resilience = { failures = 1, backoff_ms = "1200ms", max_backoff_ms = "2400ms" }',
+        )
+        self.serve(config + tcp_config(listener, "recover"))
+
+        def unavailable(payload):
+            try:
+                self.assertEqual(send_half_close(listener, payload), b"")
+            except (ConnectionResetError, BrokenPipeError):
+                pass
+
+        unavailable(b"first")
+        self.assertEqual(self.metric("tcp_upstream_failures_total"), 1)
+        origin = start_server(self.stack, ThreadTcp, HalfClose, port=offline)
+        origin.marker = b"recovered:"
+        unavailable(b"backoff")
+        self.assertEqual(self.metric("tcp_upstream_failures_total"), 1)
+        time.sleep(1.25)
+        self.assertEqual(send_half_close(listener, b"new"), b"recovered:new")
+
     def test_tcp_backpressure_and_cancellation(self):
         server = start_server(self.stack, ThreadTcp, Slow)
         server.hold = threading.Event()
@@ -339,15 +1212,14 @@ class StreamTests(unittest.TestCase):
         with tcp(port) as session:
             session.sendall(b"before")
             self.assertEqual(session.recv(6), b"before")
-            # A restart-only change rejects the whole new generation.
             write_config(self.config, self.admin, initial.replace("550ms", "900ms"))
             proc.send_signal(signal.SIGHUP)
-            eventual(lambda: "reload_rejected" in (self.tmp / "cauce.log").read_text())
+            eventual(lambda: '"config_version":2' in (self.tmp / "cauce.log").read_text())
             session.sendall(b"still")
             self.assertEqual(session.recv(5), b"still")
             write_config(self.config, self.admin, initial)
             proc.send_signal(signal.SIGHUP)
-            eventual(lambda: '"event":"reloaded"' in (self.tmp / "cauce.log").read_text())
+            eventual(lambda: '"config_version":3' in (self.tmp / "cauce.log").read_text())
             proc.terminate()
             time.sleep(0.05)
             with self.assertRaises(OSError):
@@ -406,11 +1278,52 @@ class StreamTests(unittest.TestCase):
         client_context.load_verify_locations(cert)
         return origins, client_context
 
+    @unittest.skipUnless(NGINX, "set NGINX to the pinned NGINX 1.30.8 binary")
+    def test_nginx_stream_preread_plain_and_tls_routing(self):
+        (_, secure), context = self.tls_origins()
+        plain = start_server(self.stack, ThreadTcp, HalfClose)
+        plain.marker = b"plain:"
+        local, reference_port = free_port(), free_port()
+        config = group("default", endpoint(secure.server_address[1]))
+        config += group("plain", endpoint(plain.server_address[1]))
+        config += tls_config(local, "[]") + 'non_tls_upstream = "plain"\n'
+        self.serve(config)
+        reference = self.tmp / "preread.conf"
+        reference.write_text(f"""daemon off;
+master_process off;
+pid {self.tmp / "preread.pid"};
+error_log stderr notice;
+events {{ worker_connections 32; }}
+stream {{
+    map $ssl_preread_protocol $target {{
+        "" 127.0.0.1:{plain.server_address[1]};
+        default 127.0.0.1:{secure.server_address[1]};
+    }}
+    server {{
+        listen 127.0.0.1:{reference_port};
+        ssl_preread on;
+        proxy_pass $target;
+        proxy_half_close on;
+    }}
+}}
+""")
+        log = self.tmp / "preread.log"
+        start_process(self.stack, [NGINX, "-p", str(self.tmp), "-c", str(reference), "-e", "stderr"], log)
+        try:
+            eventual(lambda: "nginx/1.30.8" in log.read_text())
+        except AssertionError:
+            self.fail(log.read_text())
+        for port in (local, reference_port):
+            self.assertEqual(send_half_close(port, b"request"), b"plain:request")
+            self.assertEqual(tls_client(port, None, context), b"default")
+        self.assertEqual(send_half_close(local, b"\x16\x00\x00\x00\x01\x00"), b"")
+
     def test_tls_preread_fragmented_records_alpn_and_default(self):
         (route, default), ctx = self.tls_origins()
         port = free_port()
         config = group("route", endpoint(route.server_address[1])) + group("default", endpoint(default.server_address[1]))
         config += tls_config(port, '[{ sni = "Route.Test", alpn = "test", upstream = "route" }]')
+        config += "[stream.tls_passthrough.options]\nupload_rate = 65536\n"
         self.serve(config)
         ctx.set_alpn_protocols(["test"])
         self.assertEqual(tls_client(port, "route.test", ctx, fragment=True), b"route")
@@ -591,6 +1504,63 @@ stream {{
         for port in (cauce_tls, nginx_tls):
             self.assertEqual(tls_client(port, "route.test", ctx), b"route")
             self.assertEqual(tls_client(port, None, ctx), b"default")
+
+    @unittest.skipUnless(NGINX, "set NGINX to the pinned NGINX 1.30.8 binary")
+    def test_nginx_tcp_idle_timeout_and_preconnect_failover(self):
+        origin = start_server(self.stack, ThreadTcp, Echo)
+        unavailable = free_port()
+        cauce_tcp, nginx_tcp, cauce_failover, nginx_failover = (free_port() for _ in range(4))
+        config = group("echo", endpoint(origin.server_address[1]))
+        config += group("recover", endpoint(unavailable) + ", weight = 3",
+                        endpoint(origin.server_address[1]))
+        config += tcp_config(cauce_tcp, "echo", 'idle_timeout = "250ms"\nmax_sessions = 1')
+        config += tcp_config(cauce_failover, "recover", 'connect_attempts = 2')
+        self.serve(config)
+        reference = self.tmp / "timeout.conf"
+        reference.write_text(f'''daemon off;
+master_process off;
+pid {self.tmp / "timeout.pid"};
+error_log stderr notice;
+events {{ worker_connections 32; }}
+stream {{
+    upstream recover {{
+        server 127.0.0.1:{unavailable} weight=3;
+        server 127.0.0.1:{origin.server_address[1]};
+    }}
+    server {{
+        listen 127.0.0.1:{nginx_tcp};
+        proxy_pass 127.0.0.1:{origin.server_address[1]};
+        proxy_timeout 250ms;
+        proxy_half_close on;
+    }}
+    server {{
+        listen 127.0.0.1:{nginx_failover};
+        proxy_pass recover;
+        proxy_next_upstream_tries 2;
+        proxy_half_close on;
+    }}
+}}
+''')
+        log = self.tmp / "timeout.log"
+        start_process(self.stack, [NGINX, "-p", str(self.tmp), "-c", str(reference),
+                                   "-e", "stderr"], log)
+        try:
+            eventual(lambda: send_half_close(nginx_tcp, b"ready") == b"ready")
+        except AssertionError:
+            self.fail(log.read_text())
+        for port in (cauce_tcp, nginx_tcp):
+            self.assertEqual(send_half_close(port, b"half-close"), b"half-close")
+        eventual(lambda: self.metric("tcp_sessions_active") == 0)
+        for port in (cauce_tcp, nginx_tcp):
+            with tcp(port) as session:
+                session.settimeout(2)
+                started = time.monotonic()
+                self.assertEqual(session.recv(1), b"")
+                self.assertGreaterEqual(time.monotonic() - started, 0.15)
+        self.assertEqual(send_half_close(cauce_failover, b"retry"), b"retry")
+        self.assertEqual(send_half_close(nginx_failover, b"retry"), b"retry")
+        self.assertIn(f"127.0.0.1:{unavailable}", log.read_text())
+        self.assertEqual(self.metric("tcp_upstream_failures_total"), 1)
 
 
 if __name__ == "__main__":

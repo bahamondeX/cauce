@@ -1,19 +1,16 @@
 #!/usr/bin/env python3
 """Export every pinned NGINX registration into a reviewable JSONL backlog."""
 import argparse
-import base64
 from collections import Counter
 from hashlib import sha256
 import json
 from pathlib import Path
 import re
 import runpy
-import subprocess
 
 ROOT = Path(__file__).resolve().parents[1]
 INVENTORY = runpy.run_path(str(ROOT / "scripts/nginx-inventory.py"))
 OUTPUT = ROOT / "compatibility/nginx-gap-backlog.jsonl"
-MANIFEST = OUTPUT.with_name("verification-manifests.json")
 
 # These are bounded preview translations. Scope and argument restrictions
 # continue to be enforced by nginx-migration-report.py before emitting YAML.
@@ -21,7 +18,11 @@ TRANSLATIONS = {
     "ngx_http_core_module": {"listen", "server", "server_name", "location", "root", "alias",
                              "try_files", "internal"},
     "ngx_http_index_module": {"index"},
-    "ngx_http_proxy_module": {"proxy_pass", "proxy_set_header", "proxy_hide_header"},
+    "ngx_http_random_index_module": {"random_index"},
+    "ngx_http_autoindex_module": {"autoindex", "autoindex_exact_size", "autoindex_format", "autoindex_localtime"},
+    "ngx_http_empty_gif_module": {"empty_gif"},
+    "ngx_http_proxy_module": {"proxy_pass", "proxy_set_header", "proxy_hide_header",
+                              "proxy_connect_timeout", "proxy_request_buffering", "proxy_buffering"},
     "ngx_http_realip_module": {"set_real_ip_from", "real_ip_header", "real_ip_recursive"},
     "ngx_stream_core_module": {"listen", "server"},
     "ngx_stream_proxy_module": {"proxy_pass", "proxy_connect_timeout", "proxy_timeout",
@@ -62,6 +63,85 @@ FILES = {
 }
 
 REVIEWED = {
+    **{("ngx_http_access_module", name): {
+        "arguments": ["IPv4, IPv6, CIDR, all or unix:"],
+        "default": "Decline when no rule matches.",
+        "inheritance": "A local declaration replaces the inherited address lists.",
+        "source_functions": ["ngx_http_access_rule", "ngx_http_access_merge_loc_conf", "ngx_http_access_handler"],
+    } for name in ("allow", "deny")},
+    ("ngx_http_auth_request_module", "auth_request_set"): {
+        "arguments": ["Variable name and complex child expression."],
+        "default": "No assignment.",
+        "inheritance": "Unset assignment lists inherit; local declarations replace.",
+        "source_functions": ["ngx_http_auth_request_set", "ngx_http_auth_request_set_variables", "ngx_http_auth_request_merge_conf"],
+    },
+    ("ngx_http_headers_filter_module", "expires"): {
+        "arguments": ["off, epoch, max, signed duration, modified offset, daily time or complex value."],
+        "default": "off",
+        "inheritance": "Unset policy inherits all expiration settings.",
+        "source_functions": ["ngx_http_headers_expires", "ngx_http_parse_expires", "ngx_http_set_expires"],
+    },
+    **{("ngx_http_headers_filter_module", name): {
+        "arguments": ["Field and complex value with optional always."] if name == "add_trailer" else ["on, off or merge"],
+        "default": "No fields. Default list inheritance on.",
+        "inheritance": "Independent trailer list with local entries before inherited entries in merge mode.",
+        "source_functions": ["ngx_http_headers_merge_conf", "ngx_http_trailers_filter"],
+    } for name in ("add_trailer", "add_trailer_inherit")},
+    **{("ngx_http_sub_filter_module", name): {
+        "arguments": arguments,
+        "default": default,
+        "inheritance": "A declared pair list replaces the parent. Unset flags and media selection inherit independently.",
+        "source_functions": ["ngx_http_sub_merge_conf", "ngx_http_sub_header_filter", "ngx_http_sub_parse"],
+    } for name, arguments, default in (
+        ("sub_filter", ["Complex search and replacement strings."], "No pairs."),
+        ("sub_filter_once", ["on or off"], "on"),
+        ("sub_filter_last_modified", ["on or off"], "off"),
+        ("sub_filter_types", ["One or more media types or an initial wildcard."], "text/html"),
+    )},
+    **{("ngx_http_ssi_filter_module", name): {
+        "arguments": arguments,
+        "default": default,
+        "inheritance": "Unset SSI settings inherit independently.",
+        "source_functions": ["ngx_http_ssi_merge_conf", "ngx_http_ssi_header_filter"],
+    } for name, arguments, default in (
+        ("ssi", ["on or off"], "off"),
+        ("ssi_silent_errors", ["on or off"], "off"),
+        ("ssi_last_modified", ["on or off"], "off"),
+        ("ssi_types", ["One or more response media types."], "text/html"),
+        ("ssi_value_length", ["Size of a parsed value."], "255 bytes"),
+    )},
+    **{
+        ("ngx_http_autoindex_module", name): {
+            "arguments": arguments,
+            "default": default,
+            "inheritance": "Each unset field inherits independently from its enclosing context.",
+            "source_functions": ["ngx_http_autoindex_merge_loc_conf", "ngx_http_autoindex_handler", renderer],
+        }
+        for name, arguments, default, renderer in (
+            ("autoindex", ["on", "off"], "off", "ngx_http_autoindex_handler"),
+            ("autoindex_exact_size", ["on", "off"], "on", "ngx_http_autoindex_html"),
+            ("autoindex_format", ["html", "xml", "json", "jsonp"], "html", "ngx_http_autoindex_json"),
+            ("autoindex_localtime", ["on", "off"], "off", "ngx_http_autoindex_html"),
+        )
+    },
+    ("ngx_http_index_module", "index"): {
+        "arguments": ["Ordered filenames or complex values. An absolute index is an internal URI destination."],
+        "default": "index.html",
+        "inheritance": "An undeclared candidate list inherits its parent's list; a list declared at this level replaces it.",
+        "source_functions": ["ngx_http_index_set_index", "ngx_http_index_merge_loc_conf", "ngx_http_index_handler"],
+    },
+    ("ngx_http_random_index_module", "random_index"): {
+        "arguments": ["on", "off"],
+        "default": "off",
+        "inheritance": "An unset location inherits the enclosing location's flag.",
+        "source_functions": ["ngx_http_random_index_merge_loc_conf", "ngx_http_random_index_handler"],
+    },
+    ("ngx_http_empty_gif_module", "empty_gif"): {
+        "arguments": ["no arguments"],
+        "default": "No GIF content handler is active.",
+        "inheritance": "The selected content handler belongs to the declaring location.",
+        "source_functions": ["ngx_http_empty_gif", "ngx_http_empty_gif_handler", "ngx_http_send_response"],
+    },
     ("ngx_http_core_module", "internal"): {
         "arguments": ["no arguments"],
         "default": "External requests are allowed unless the enclosing location inherited internal.",
@@ -118,6 +198,23 @@ REVIEWED = {
         "source_functions": ["ngx_http_proxy_merge_loc_conf", "ngx_http_upstream_hide_headers_hash"],
     },
 }
+for protocol in ("proxy", "grpc", "fastcgi", "uwsgi", "scgi"):
+    REVIEWED[(f"ngx_http_{protocol}_module", f"{protocol}_socket_keepalive")] = {
+        "arguments": ["one on or off flag"],
+        "default": "off",
+        "inheritance": "Inherits the nearest declaration in HTTP, server or location context.",
+        "source_functions": ["ngx_conf_set_flag_slot", f"ngx_http_{protocol}_merge_loc_conf",
+                             "ngx_http_upstream_connect", "ngx_event_connect_peer"],
+    }
+
+for protocol in ("fastcgi", "scgi", "uwsgi"):
+    REVIEWED[f"ngx_http_{protocol}_module", f"{protocol}_read_timeout"] = {
+        "arguments": ["one duration parsed by ngx_conf_set_msec_slot"],
+        "default": "60000 ms",
+        "inheritance": "Inherit the enclosing HTTP, server or location duration when unset.",
+        "source_functions": [f"ngx_http_{protocol}_merge_loc_conf", "ngx_http_upstream_process_header",
+                             "ngx_http_upstream_process_upstream", "ngx_http_upstream_process_non_buffered_request"],
+    }
 for rule in ("allow", "deny"):
     REVIEWED["ngx_http_access_module", rule] = {
         "arguments": ["IPv4 or IPv6 address or CIDR", "all", "unix: on Unix-domain-capable builds"],
@@ -265,91 +362,7 @@ def configure(option, modules, mappings):
     }
 
 
-def observed_both(case):
-    raw = case.get("raw", {})
-    contract = case.get("input")
-    if not contract or raw.keys() != {"nginx", "cauce"} or case.get("passed") is not True:
-        return False
-    for engine, output in raw.items():
-        fields = {}
-        for key, value in output["headers"]:
-            fields.setdefault(key.lower(), []).append(value)
-        normalized = {"status": output["status"],
-                      "headers": {key: fields.get(key, []) for key in contract.get("headers", ())}}
-        if contract.get("compare_body", True):
-            normalized["body_base64"] = output["body_base64"]
-        if normalized != case.get(engine):
-            return False
-    actual = case["nginx"]
-    expected_body = contract.get("expected_body")
-    if expected_body is not None and actual.get("body_base64") != base64.b64encode(expected_body.encode()).decode():
-        return False
-    return (actual == case["cauce"] and actual["status"] == contract["status"]
-            and all(actual["headers"].get(name) == values for name, values in contract.get("expected_headers", {}).items()))
-
-
-def verify_claim(module, directive, mapping, task_id=None, contexts=()):
-    def require(condition, message):
-        if not condition:
-            raise ValueError(f"{task_id or module + '.' + str(directive)} {message}")
-
-    proof = mapping.get("verification", {})
-    manifest = json.loads(MANIFEST.read_text())["registrations"].get(task_id)
-    require(manifest and manifest["module"] == module and manifest["context"] == list(contexts),
-            "requires a registration manifest with matching contexts")
-    path = (ROOT / proof["differential_report"]).resolve()
-    require(ROOT in path.parents, "evidence must be within the repository")
-    report = json.loads(path.read_text())
-    require(report.get("registration") == task_id and report.get("fixture") == manifest["fixture"],
-            "report registration and fixture mismatch")
-    manifest_hash = sha256(json.dumps(manifest, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
-    require(report.get("manifest_sha256") == manifest_hash
-            and report.get("reference_source_sha256") == INVENTORY["SHA256"]
-            and re.search(r"^nginx version: nginx/1\.30\.8$", report.get("nginx_version", ""), re.MULTILINE),
-            "manifest or pinned reference source identity mismatch")
-    for key in ("nginx_sha256", "cauce_sha256", "fixture_sha256", "harness_sha256"):
-        require(re.fullmatch("[0-9a-f]{64}", report.get(key, "")), f"invalid {key}")
-    for key in ("cauce_revision", "harness_revision"):
-        revision = report.get(key, "")
-        require(re.fullmatch("[0-9a-f]{40}", revision) and subprocess.run(
-            ["git", "cat-file", "-e", revision + "^{commit}"], cwd=ROOT, capture_output=True).returncode == 0,
-            f"unknown {key}")
-    for file, key in (("tests/compatibility/fixtures.py", "fixture_sha256"),
-                      ("scripts/nginx-compatibility.py", "harness_sha256")):
-        recorded = subprocess.check_output(["git", "show", report["harness_revision"] + ":" + file], cwd=ROOT)
-        require(sha256(recorded).hexdigest() == report[key], f"uncommitted fixture or harness for {file}")
-    sections = [item for item in report.get("modules", []) if item["module"] == module]
-    require(report.get("passed") is True and len(sections) == 1, "missing passing module evidence")
-    section = sections[0]
-    lifecycle = section["lifecycle"]
-    require(lifecycle.keys() == {"nginx", "cauce"} and all(
-            side["started"] and side["exit_status"] == 0 and not side["forced_kill"]
-            for side in lifecycle.values()),
-            "missing clean process lifecycle")
-    compared = {case["case"] for case in section["cases"] if observed_both(case)}
-    rejected = {case["case"] for case in section["configuration_rejections"] if case.get("passed") is True
-                and case.get("input") and set(case.get("observations", ())) == {"nginx", "cauce"}
-                and set(case.get("configurations", ())) == {"nginx", "cauce"}
-                and all(side["exit_status"] != 0 and side["expected_diagnostic"]
-                        and case["input"]["error"][engine] in side["stderr"]
-                        for engine, side in case["observations"].items())}
-    required = manifest["required"]
-    obligations = {"valid_arguments", "invalid_arguments", "defaults", "contexts", "inheritance",
-                   "boundary", "interactions", "observable"}
-    require(obligations <= required.keys() and manifest["excluded_comparisons"],
-            "incomplete semantic obligations")
-    for category, names in required.items():
-        eligible = rejected if category == "invalid_arguments" else compared | rejected if category == "contexts" else compared
-        require(names and set(names) <= eligible, f"missing passing cases for {category}")
-    if "reload" in required:
-        require(section["configurations"].get("reload") and any(
-            case["case"] in required["reload"] and case["input"].get("after_reload")
-            for case in section["cases"]), "missing observed reload")
-    cases = sorted({name for names in required.values() for name in names})
-    return {"scope": "equivalence review", "path": str(path.relative_to(ROOT)), "cases": cases}
-
-
-def coverage(module, directive, mapping, reference, task_id=None, contexts=()):
+def coverage(module, directive, mapping, reference):
     notes = mapping.get("notes")
     status = mapping.get("status", "unmapped")
     migrations = ("bounded preview" if reference == "oss" and directive in TRANSLATIONS.get(module, ())
@@ -367,7 +380,10 @@ def coverage(module, directive, mapping, reference, task_id=None, contexts=()):
     if status in {"verified", "implemented"}:
         status = "partial"
     if status == "verified_equivalent":
-        sources.append(verify_claim(module, directive, mapping, task_id, contexts))
+        kind = "module aggregation" if directive is None else "registration"
+        raise ValueError(f"{kind} qualification requires live evidence from the qualification runner")
+    if history := mapping.get("historical_evidence"):
+        sources.append({"scope": "historical behavior subset", "path": history})
     assessment = {"unsupported": "unmapped", "partial": "partially_implemented"}.get(status, status)
     assert assessment in {"unmapped", "mapped_unimplemented", "partially_implemented",
                           "implemented_unverified", "verified_equivalent", "platform_or_build_scope"}
@@ -398,9 +414,6 @@ def accepted_arity(flags):
 def semantic_rows(modules, mappings, reference, provenance, build_options):
     for module, definitions in sorted(modules.items()):
         module_status = coverage(module, None, mappings.get(module, {}), reference)
-        if module_status["verified_equivalent"]:
-            assert all(mappings.get(f"{module}.{name}", {}).get("status") == "verified_equivalent"
-                       for _, _, commands in definitions for name, _ in commands), (module, "unverified registrations")
         yield {
             "kind": "module", "reference": reference, "module": module,
             "sources": [source for source, _, _ in definitions],
@@ -434,7 +447,7 @@ def semantic_rows(modules, mappings, reference, provenance, build_options):
                     "build_options": build_options.get(module, []),
                     "context": contexts,
                     "parser_flags": flags,
-                    **coverage(module, directive, mappings.get(f"{module}.{directive}", {}), reference, task_id, contexts),
+                    **coverage(module, directive, mappings.get(f"{module}.{directive}", {}), reference),
                 }
 
 

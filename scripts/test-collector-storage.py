@@ -308,24 +308,27 @@ for _ in range(180):
     check("full spool pauses source at its prior durable checkpoint",
           suite.status(cfgpath)["pending_events"] == 1,
           {"returncode": paused.returncode, "stderr": paused.stderr[-400:]})
-    # Simulate retention deleting this inode before a later collector poll.
+    # Allocate the new generation before unlinking the old one so an
+    # immediate inode reuse cannot turn this into the truncation case.
+    old_identity = file_identity(suite, source)
     if suite.args.docker:
-        code = "import pathlib,sys;p=pathlib.Path(sys.argv[1]);p.unlink();p.write_text('')"
+        code = ("import pathlib,sys;p=pathlib.Path(sys.argv[1]);"
+                "n=p.with_name('new-generation');n.touch(exist_ok=False);n.replace(p)")
         suite_module.run("docker", "exec", suite.sink_name, "python", "-c", code,
                          suite.path(source))
-        first_missing = invoke(suite, cfgpath, "--once", sync=False)
-        time.sleep(0.075)
-        p = invoke(suite, cfgpath, "--once", sync=False, ok=False)
     else:
-        source.unlink()
-        source.write_text("")
-        first_missing = suite.invoke(cfgpath, "--once")
-        time.sleep(0.075)
-        p = suite.invoke(cfgpath, "--once", ok=False)
+        replacement = source.with_name("new-generation")
+        replacement.touch(exist_ok=False)
+        replacement.replace(source)
+    new_identity = file_identity(suite, source)
+    first_missing = invoke(suite, cfgpath, "--once", sync=False)
+    time.sleep(0.075)
+    p = invoke(suite, cfgpath, "--once", sync=False, ok=False)
     check("evicted generation with observed but unspooled bytes fails closed after debounce",
-          first_missing.returncode == 0 and p.returncode != 0
+          old_identity != new_identity and first_missing.returncode == 0 and p.returncode != 0
           and ("disappeared" in p.stderr or "gap" in p.stderr.lower()),
-          {"first_missing_returncode": first_missing.returncode,
+          {"old_inode": old_identity[1], "new_inode": new_identity[1],
+           "first_missing_returncode": first_missing.returncode,
            "second_returncode": p.returncode, "stderr": p.stderr[-400:]})
 
     # Malformed existing DB must remain untouched; no create/repair/reseed path

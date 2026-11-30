@@ -74,6 +74,12 @@ Prepare the full candidate in a file next to the active configuration, retaining
 
 Keep the last known valid file. To roll back an accepted change, atomically republish that file and signal SIGHUP again. A successful rollback creates a new generation. Existing streams complete with the leases they acquired before the reload. The status log records `reloaded` or `reload_rejected`.
 
+Stream and mail sockets retain their binding when listener policy or
+PEM contents change. New sessions use the published policy. Existing
+sessions and UDP associations keep their admitted policy. Changes to a
+retained socket's reuse-port configuration or Stream/mail ownership
+still require restart. [Listener lifecycle](LISTENER-LIFECYCLE.md)
+
 To migrate manually from TOML, preserve the proxy values in a version 1 YAML file and validate it before swapping the process configuration path. To assess migration from NGINX, use the [pinned compatibility registry](../compatibility/nginx-oss.yaml). Its directive status describes the degree of Cauce overlap, including documented semantic differences.
 
 ## NGINX migration report
@@ -89,6 +95,65 @@ cargo run --locked -- check candidate.yaml
 The report identifies each directive's line, context, reference registrations, coverage and known semantic differences. The registry includes the pinned NGINX source release, njs HTTP and stream modules, and the nginx-acme module and its issuer-block directives. Analyze included files separately. Directive arguments stay out of the report. The preview accepts a single cleartext HTTP server with an explicit IPv4 listener, explicit DNS names or edge wildcards, and flat literal exact, prefix, or `^~` locations that proxy to literal IPv4 upstreams. Regex locations require manual migration because PCRE and Rust regex syntax differ. It generates a review-only file with Cauce defaults and records its confidence and a validation command. Review route matching, host forwarding, buffering, timeouts and capacity before use. Unsupported structures cause the preview command to exit unsuccessfully, and an existing output file is protected.
 
 Regenerate the source inventory with `python3 scripts/nginx-inventory.py` or verify the generated file with `--check`. Pass `--tarball`, `--njs-tarball` and `--acme-tarball` to use local copies of the checksummed sources. Maintain Cauce feature statuses and test references in [nginx-coverage.json](../compatibility/nginx-coverage.json).
+
+### Offline SMTP preview
+
+For a Mail-only source, pass `--smtp-inputs` with a local JSON object
+keyed by canonical listener address. Each listener needs certificate
+and key paths, an auth HTTP URL, and a nonempty allowlist of literal
+backend sockets. The supplied paths and URL are the
+operator-reviewed target values. The report omits them.
+
+```json
+{
+  "127.0.0.1:1587": {
+    "cert_file": "/fixture/smtp.pem",
+    "key_file": "/fixture/smtp-key.pem",
+    "auth_http": "http://127.0.0.1:9081/auth",
+    "backends": [
+      "127.0.0.1:2525",
+      {
+        "address": "192.0.2.25:2465",
+        "tls_mode": "implicit",
+        "tls": {
+          "ca_file": "/fixture/backend-ca.pem",
+          "server_name": "origin.fixture.test"
+        }
+      }
+    ]
+  }
+}
+```
+
+The string form is restricted to loopback. A non-loopback backend
+requires the object form with an explicit implicit TLS mode, an
+absolute CA bundle path and a DNS name to verify. The address stays
+the literal allowlist key. Backend STARTTLS, DNS-based destinations
+and TLS overrides are outside this preview subset.
+
+```sh
+"$CAUCE_PYTHON" -IB "$PWD/scripts/nginx-migration-report.py" smtp.conf \
+  --smtp-inputs smtp-inputs.json --preview candidate.yaml --validate-bin "$CAUCE"
+```
+
+The preview resolves `starttls` from the server, then its parent,
+then NGINX's `off` default. A clear listener with `only` becomes
+`tls_mode: starttls`. An SSL listener with effective `off` becomes
+`tls_mode: implicit`. Declare `protocol smtp`, a literal socket,
+`server_name`, and `smtp_auth plain` or `login` or both.
+`server_name` and `smtp_auth` may be inherited. Socket flags other than
+`ssl`, unknown directives, optional STARTTLS and plaintext-only
+listeners block the whole preview, with a source and line in the report.
+The subset accepts literal source certificate and auth HTTP declarations,
+and optional `xclient off`. Review NGINX backend authentication and
+XCLIENT behavior separately.
+
+The preview does not dial auth HTTP or an origin. With `--validate-bin`,
+`cauce check` reads the configured certificate, key and backend CA
+bundle, validates the
+candidate, and exits without starting listeners. Use synthetic
+certificates for offline fixture runs. Cauce Full is the minimum
+distribution for the Mail preview.
 
 ## Gateway policies
 
@@ -197,6 +262,12 @@ verification. Set `client_certificate` on an upstream TLS policy to present
 a client chain and private key to that origin. Each side accepts an optional
 `versions` list with `tls1.2`, `tls1.3` or both. Session resumption is enabled
 by default and can be disabled with `session_resumption: false`.
+Upstreams with `protocol: uwsgi` also support this TLS policy on TCP and
+Unix sockets. Set `server_name` and `ca_file` for mandatory certificate-chain
+and hostname verification. Client certificates are optional. uWSGI does
+not negotiate HTTP ALPN or retain idle transports. The upstream TLS
+handshake deadline applies before any uWSGI request bytes are sent.
+
 Set `send_sni: false` on an upstream TLS policy to omit the DNS name from
 ClientHello. Certificate verification still uses `server_name` and the
 explicit CA bundle. Cauce sends SNI by default for DNS names. The NGINX
@@ -232,6 +303,24 @@ subset. Review half-close behavior, UDP reply credit, session limits and
 restart requirements before using the preview. Variable NGINX Stream maps,
 named Stream upstream blocks and generic resolver directives require
 manual migration.
+
+### Stream TLS ALPN preview
+
+The Stream preview also accepts terminating IPv4 listeners with
+`listen … ssl`, a literal IP upstream in `proxy_pass`, absolute
+`ssl_certificate` and `ssl_certificate_key` paths, and explicit
+`ssl_protocols` using TLSv1.2 or TLSv1.3. These TLS declarations and
+`ssl_alpn` can be set at `stream` or `server` scope. The preview
+emits effective values per listener. A local ALPN list replaces the
+parent list and preserves order.
+
+The subset accepts up to 32 distinct literal ALPN IDs of 1 to 255
+bytes. Every terminating listener needs an effective ALPN list.
+Additional listener flags, controls such as SSL preread or client
+certificate verification, and missing required values block
+generation. Review the runtime defaults for TLS options outside
+this subset. Use `--validate-bin` to check the certificate and key
+before the output is written.
 
 ## Bounded migration includes
 

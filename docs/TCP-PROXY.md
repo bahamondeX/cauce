@@ -74,3 +74,21 @@ TLS handshake deadline.
 [Stream TLS example](../examples/stream-tls.yaml)
 [Stream TLS fixture](../tests/stream_tls.py)
 [Listener lifecycle](LISTENER-LIFECYCLE.md).
+
+
+### Connection establishment failover
+
+`options.connect_attempts` defaults to one. Set it to two through four
+to let a Stream TCP or TLS passthrough listener try distinct eligible
+endpoints before committing a connection. DNS and connection attempts
+share one connect deadline. Once connected, a session never switches to
+another endpoint, including after TLS or PROXY protocol errors. UDP
+associations and authenticated mail commands are never replayed.
+
+
+TCP upstream groups can set `connect_resilience` with `failures`,
+`backoff_ms` and `max_backoff_ms`. This adds per-member passive
+connection ejection, jittered recovery and one half-open connection
+probe. The recovery decision uses connection establishment. An
+established exchange continues under the ordinary Stream rules.
+UDP uses association-level passive failure detection.

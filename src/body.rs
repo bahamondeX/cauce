@@ -18,7 +18,9 @@ use std::{
     task::{Context, Poll},
     time::{Duration, Instant},
 };
-use tokio::time::{sleep_until, Instant as TokioInstant, Sleep};
+mod timer;
+use timer::FrameTimer;
+use tokio::time::Instant as TokioInstant;
 
 pub type BoxError = Box<dyn Error + Send + Sync>;
 pub type ProxyBody = http_body_util::combinators::UnsyncBoxBody<Bytes, BoxError>;
@@ -32,7 +34,7 @@ pub struct Completion {
     pub started: Instant,
     pub headers_at: Instant,
     pub logger: Logger,
-    pub lease: Lease,
+    pub lease: Option<Lease>,
     pub _request_slot: crate::admission::RequestSlot,
     pub uploaded: Arc<AtomicBool>,
     pub request_bytes: Arc<AtomicU64>,
@@ -40,7 +42,7 @@ pub struct Completion {
 }
 struct GuardBody<B> {
     inner: B,
-    timer: Pin<Box<Sleep>>,
+    timer: FrameTimer,
     idle: Duration,
     deadline: TokioInstant,
     limit: u64,
@@ -54,6 +56,7 @@ struct GuardBody<B> {
     max_headers: usize,
     max_header_bytes: usize,
     grpc: bool,
+    trailer_visibility: Option<crate::headers::UpstreamVisibility>,
     finished: bool,
 }
 impl<B> GuardBody<B> {
@@ -120,7 +123,9 @@ impl<B> GuardBody<B> {
                     .fetch_add(1, Ordering::Relaxed);
             }
             if outcome == "complete" {
-                c.lease.complete(c.uploaded.load(Ordering::Acquire));
+                if let Some(lease) = c.lease.as_mut() {
+                    lease.complete(c.uploaded.load(Ordering::Acquire));
+                }
                 c.logger.metrics.responses.fetch_add(1, Ordering::Relaxed);
             }
             c.logger
@@ -168,7 +173,7 @@ where
             Poll::Ready(Some(Err(error))) => {
                 diagnostics::emit("upstream_body_failed", || {
                     serde_json::json!({
-                        "connection": self.completion.as_ref().map(|c| c.lease.connection_id()),
+                        "connection": self.completion.as_ref().and_then(|c| c.lease.as_ref()).map(Lease::connection_id),
                         "direction": if self.completion.is_some() { "download" } else { "upload" },
                         "error": diagnostics::chain(&error)
                     })
@@ -176,8 +181,8 @@ where
                 self.finish("body_error");
                 Poll::Ready(Some(Err("body_error".into())))
             }
-            Poll::Ready(Some(Ok(frame))) => {
-                if let Some(trailers) = frame.trailers_ref() {
+            Poll::Ready(Some(Ok(mut frame))) => {
+                if let Some(trailers) = frame.trailers_mut() {
                     if trailers.len() > self.max_headers
                         || trailers
                             .iter()
@@ -189,6 +194,9 @@ where
                         return Poll::Ready(Some(Err("trailer_limit".into())));
                     }
                     if trailers.keys().any(|name| {
+                        if name.as_str().starts_with("x-accel-") {
+                            return true;
+                        }
                         matches!(
                             name.as_str(),
                             "connection"
@@ -206,6 +214,9 @@ where
                     }) {
                         self.finish("invalid_trailers");
                         return Poll::Ready(Some(Err("invalid_trailers".into())));
+                    }
+                    if let Some(visibility) = &self.trailer_visibility {
+                        visibility.filter(trailers, false, self.grpc);
                     }
                 }
                 if let Some(data) = frame.data_ref() {
@@ -240,7 +251,13 @@ pub struct UploadState {
     pub request_slot: crate::admission::RequestSlot,
     pub exchange: Option<diagnostics::Exchange>,
 }
-pub fn upload<B>(inner: B, limits: &Limits, deadline: TokioInstant, state: UploadState) -> ProxyBody
+pub fn upload<B>(
+    inner: B,
+    limits: &Limits,
+    deadline: TokioInstant,
+    idle: Duration,
+    state: UploadState,
+) -> ProxyBody
 where
     B: Body<Data = Bytes> + Send + Unpin + 'static,
     B::Error: Error + Send + Sync + 'static,
@@ -253,7 +270,6 @@ where
         request_slot,
         exchange,
     } = state;
-    let idle = Duration::from_millis(limits.stream_idle_ms);
     let already_complete = inner.is_end_stream();
     if already_complete {
         done.store(true, Ordering::Release);
@@ -263,7 +279,7 @@ where
     }
     GuardBody {
         inner,
-        timer: Box::pin(sleep_until((TokioInstant::now() + idle).min(deadline))),
+        timer: FrameTimer::new((TokioInstant::now() + idle).min(deadline), already_complete),
         idle,
         deadline,
         limit: limits.max_body_bytes,
@@ -277,6 +293,7 @@ where
         max_headers: limits.max_headers,
         max_header_bytes: limits.max_header_bytes,
         grpc: false,
+        trailer_visibility: None,
         finished: false,
     }
     .boxed_unsync()
@@ -285,18 +302,19 @@ pub fn download<B>(
     inner: B,
     limits: &Limits,
     deadline: TokioInstant,
+    idle: Duration,
     completion: Completion,
     grpc: bool,
+    trailer_visibility: Option<crate::headers::UpstreamVisibility>,
 ) -> ProxyBody
 where
     B: Body<Data = Bytes> + Send + Unpin + 'static,
     B::Error: Error + Send + Sync + 'static,
 {
     let empty = inner.is_end_stream();
-    let idle = Duration::from_millis(limits.stream_idle_ms);
     let mut body = GuardBody {
         inner,
-        timer: Box::pin(sleep_until((TokioInstant::now() + idle).min(deadline))),
+        timer: FrameTimer::new((TokioInstant::now() + idle).min(deadline), false),
         idle,
         deadline,
         limit: limits.max_body_bytes,
@@ -310,6 +328,7 @@ where
         max_headers: limits.max_headers,
         max_header_bytes: limits.max_header_bytes,
         grpc,
+        trailer_visibility,
         finished: false,
     };
     if empty {

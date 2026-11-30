@@ -21,6 +21,7 @@ pub(crate) fn report() -> Value {
         "fastcgi": cfg!(feature = "application"),
         "uwsgi": cfg!(feature = "application"),
         "scgi": cfg!(feature = "application"),
+        "memcached": cfg!(feature = "application"),
         "mail": cfg!(feature = "mail"),
         "acme": cfg!(feature = "acme"),
         "disk_cache": cfg!(feature = "web"),
@@ -45,7 +46,8 @@ pub(crate) fn validate(config: &Config) -> Result<()> {
             || config
                 .upstreams
                 .iter()
-                .all(|u| u.protocol.application().is_none()),
+                .all(|u| u.protocol.application().is_none()
+                    && u.protocol != crate::config::UpstreamProtocol::Memcached),
         "application gateway configuration requires the application build feature"
     );
     ensure!(
@@ -75,6 +77,7 @@ pub(crate) fn explain(config: &Config) -> Value {
     json!({
         "capabilities": report(),
         "http_tcp_listeners": usize::from(config.listen.is_some()) + config.listeners.len(),
+        "http_unix_listeners": config.unix_listeners.len(),
         "http3_listeners": usize::from(config.http3.is_some()),
         "stream_tcp_listeners": config.stream.as_ref().map_or(0, |s| s.tcp.len() + s.tls_passthrough.len()),
         "stream_udp_listeners": config.stream.as_ref().map_or(0, |s| s.udp.len()),

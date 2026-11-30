@@ -1,0 +1,15 @@
+{
+  "reference": "NGINX OSS 1.30.8",
+  "families": {
+    "boolean": {"setters": ["ngx_conf_set_flag_slot"], "merge": ["value"], "grammar": "Case-insensitive on/off, assigned once per scope.", "positive": ["on", "off", "ON"], "negative": ["true", "1", "off extra"]},
+    "enum": {"setters": ["ngx_conf_set_enum_slot"], "merge": ["uint_value"], "grammar": "Case-insensitive enumeration from the registration post field. Review the value table and default per registration.", "positive": [], "negative": ["invalid-token"]},
+    "integer": {"setters": ["ngx_conf_set_num_slot"], "merge": ["value", "uint_value"], "grammar": "Unsigned decimal interpreted by ngx_atoi with native ngx_int_t overflow checks.", "positive": ["1"], "negative": ["-1", "1.5", "999999999999999999999"]},
+    "bytes": {"setters": ["ngx_conf_set_size_slot", "ngx_conf_set_off_slot"], "merge": ["size_value", "off_value"], "grammar": "Nonnegative decimal and the units recognized by the pinned ngx_parse_size or ngx_parse_offset. Width and suffix support follow the actual setter.", "positive": ["4096", "16k"], "negative": ["-1", "1KiB", "999999999999999999999"]},
+    "duration": {"setters": ["ngx_conf_set_msec_slot", "ngx_conf_set_sec_slot"], "merge": ["msec_value", "sec_value", "value"], "grammar": "Duration interpreted by ngx_parse_time. Without suffix, seconds. Millisecond precision applies only to the msec setter.", "positive": ["1s", "2m"], "negative": ["-1s", "1us", "999999999999999999999s"]},
+    "string": {"setters": ["ngx_conf_set_str_slot"], "merge": ["str_value"], "grammar": "Exactly one string token assigned once per scope. Additional semantic constraints are registration-specific.", "positive": ["example", "\"two words\""], "negative": ["", "a b"]},
+    "replace_list": {"setters": [], "merge": [], "grammar": "A local list replaces inherited values when the registration's source merge explicitly tests for absence.", "positive": [], "negative": []},
+    "append_list": {"setters": [], "merge": [], "grammar": "Append entries in the order established by the registration merge and its mode. Verify ordering and inherited mode separately.", "positive": [], "negative": []},
+    "upstream_policy": {"setters": [], "merge": [], "grammar": "Use exact framing module and its setter. Verify the applicable phases, retry restrictions, inheritance and resource limits.", "positive": [], "negative": []}
+  },
+  "required_review_dimensions": ["context", "arguments", "default", "inheritance", "duplicate", "boundary", "interaction", "reload"]
+}

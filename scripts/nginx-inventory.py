@@ -43,6 +43,29 @@ def checked_archive(data, digest):
     return tarfile.open(fileobj=io.BytesIO(data), mode="r:gz")
 
 
+def registration_fields(text):
+    # Parse the four remaining fields of ngx_command_t. Config field offsets
+    # use offsetof(type, member) and must retain the comma inside the expression.
+    fields = []
+    start = 0
+    depth = 0
+    for index, char in enumerate(text):
+        if char in "([":
+            depth += 1
+        elif char in ")]":
+            depth -= 1
+        elif depth == 0 and char in ",}":
+            fields.append(" ".join(text[start:index].split()))
+            start = index + 1
+            if char == "}":
+                break
+    if len(fields) != 4:
+        raise ValueError(f"unexpected ngx_command_t fields: {fields}")
+    setter, configuration_offset, field_offset, post = fields
+    return {"setter": setter, "configuration_offset": configuration_offset,
+            "field_offset": field_offset, "post": post}
+
+
 def read_c_modules(body, source, modules, provenance=None):
     body = COMMENTS.sub(lambda match: re.sub(r"[^\n]", " ", match[0]), body)
     tables = {match[1]: match for match in TABLE.finditer(body)}
@@ -64,11 +87,11 @@ def read_c_modules(body, source, modules, provenance=None):
             if provenance is not None:
                 for ordinal, entry in enumerate(entries):
                     offset = table_match.start(2) + entry.start()
-                    setter = re.match(r"\s*(\w+)\s*,", content[entry.end():])
+                    fields = registration_fields(content[entry.end():])
                     provenance[(source, name, ordinal)] = {
                         "line": body.count("\n", 0, offset) + 1,
                         "command_table": table,
-                        "setter": setter[1] if setter else None,
+                        **fields,
                     }
         modules.setdefault(name, []).append((source, kind, commands))
     assert used == tables.keys(), (source, tables.keys() - used)

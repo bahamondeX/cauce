@@ -1,0 +1,3149 @@
+{
+  "reference": "NGINX OSS 1.30.8",
+  "scope": "Source commands grouped by candidate shared policy. The setter, effective default, adapter state and observable behavior require registration-specific review.",
+  "cauce_adapters": {
+    "http1_and_http2": "src/pool.rs, src/proxy.rs",
+    "grpc": "src/proxy.rs, src/transport.rs",
+    "fastcgi_uwsgi_scgi": "src/application/mod.rs",
+    "compiled_policy": "src/upstream_policy.rs",
+    "response_visibility": "src/headers.rs:UpstreamVisibility",
+    "cache_revalidation": "src/cache.rs:Fill::conditional",
+    "shared_buffering": "src/upstream_buffer.rs",
+    "acquisition_failover": "src/resilience.rs"
+  },
+  "families": {
+    "request_buffering": {
+      "proxy": [
+        {
+          "registration": "oss/src/http/modules/ngx_http_proxy_module.c/ngx_http_proxy_module/proxy_pass_request_body/41",
+          "source": "src/http/modules/ngx_http_proxy_module.c",
+          "line": 364,
+          "setter": "ngx_conf_set_flag_slot",
+          "field_offset": "offsetof(ngx_http_proxy_loc_conf_t, upstream.pass_request_body)",
+          "contexts": [
+            "NGX_HTTP_MAIN_CONF",
+            "NGX_HTTP_SRV_CONF",
+            "NGX_HTTP_LOC_CONF"
+          ]
+        },
+        {
+          "registration": "oss/src/http/modules/ngx_http_proxy_module.c/ngx_http_proxy_module/proxy_request_buffering/46",
+          "source": "src/http/modules/ngx_http_proxy_module.c",
+          "line": 266,
+          "setter": "ngx_conf_set_flag_slot",
+          "field_offset": "offsetof(ngx_http_proxy_loc_conf_t, upstream.request_buffering)",
+          "contexts": [
+            "NGX_HTTP_MAIN_CONF",
+            "NGX_HTTP_SRV_CONF",
+            "NGX_HTTP_LOC_CONF"
+          ]
+        }
+      ],
+      "fastcgi": [
+        {
+          "registration": "oss/src/http/modules/ngx_http_fastcgi_module.c/ngx_http_fastcgi_module/fastcgi_pass_request_body/37",
+          "source": "src/http/modules/ngx_http_fastcgi_module.c",
+          "line": 334,
+          "setter": "ngx_conf_set_flag_slot",
+          "field_offset": "offsetof(ngx_http_fastcgi_loc_conf_t, upstream.pass_request_body)",
+          "contexts": [
+            "NGX_HTTP_MAIN_CONF",
+            "NGX_HTTP_SRV_CONF",
+            "NGX_HTTP_LOC_CONF"
+          ]
+        },
+        {
+          "registration": "oss/src/http/modules/ngx_http_fastcgi_module.c/ngx_http_fastcgi_module/fastcgi_request_buffering/40",
+          "source": "src/http/modules/ngx_http_fastcgi_module.c",
+          "line": 271,
+          "setter": "ngx_conf_set_flag_slot",
+          "field_offset": "offsetof(ngx_http_fastcgi_loc_conf_t, upstream.request_buffering)",
+          "contexts": [
+            "NGX_HTTP_MAIN_CONF",
+            "NGX_HTTP_SRV_CONF",
+            "NGX_HTTP_LOC_CONF"
+          ]
+        }
+      ],
+      "uwsgi": [
+        {
+          "registration": "oss/src/http/modules/ngx_http_uwsgi_module.c/ngx_http_uwsgi_module/uwsgi_pass_request_body/36",
+          "source": "src/http/modules/ngx_http_uwsgi_module.c",
+          "line": 250,
+          "setter": "ngx_conf_set_flag_slot",
+          "field_offset": "offsetof(ngx_http_uwsgi_loc_conf_t, upstream.pass_request_body)",
+          "contexts": [
+            "NGX_HTTP_MAIN_CONF",
+            "NGX_HTTP_SRV_CONF",
+            "NGX_HTTP_LOC_CONF"
+          ]
+        },
+        {
+          "registration": "oss/src/http/modules/ngx_http_uwsgi_module.c/ngx_http_uwsgi_module/uwsgi_request_buffering/39",
+          "source": "src/http/modules/ngx_http_uwsgi_module.c",
+          "line": 194,
+          "setter": "ngx_conf_set_flag_slot",
+          "field_offset": "offsetof(ngx_http_uwsgi_loc_conf_t, upstream.request_buffering)",
+          "contexts": [
+            "NGX_HTTP_MAIN_CONF",
+            "NGX_HTTP_SRV_CONF",
+            "NGX_HTTP_LOC_CONF"
+          ]
+        }
+      ],
+      "scgi": [
+        {
+          "registration": "oss/src/http/modules/ngx_http_scgi_module.c/ngx_http_scgi_module/scgi_pass_request_body/34",
+          "source": "src/http/modules/ngx_http_scgi_module.c",
+          "line": 182,
+          "setter": "ngx_conf_set_flag_slot",
+          "field_offset": "offsetof(ngx_http_scgi_loc_conf_t, upstream.pass_request_body)",
+          "contexts": [
+            "NGX_HTTP_MAIN_CONF",
+            "NGX_HTTP_SRV_CONF",
+            "NGX_HTTP_LOC_CONF"
+          ]
+        },
+        {
+          "registration": "oss/src/http/modules/ngx_http_scgi_module.c/ngx_http_scgi_module/scgi_request_buffering/37",
+          "source": "src/http/modules/ngx_http_scgi_module.c",
+          "line": 126,
+          "setter": "ngx_conf_set_flag_slot",
+          "field_offset": "offsetof(ngx_http_scgi_loc_conf_t, upstream.request_buffering)",
+          "contexts": [
+            "NGX_HTTP_MAIN_CONF",
+            "NGX_HTTP_SRV_CONF",
+            "NGX_HTTP_LOC_CONF"
+          ]
+        }
+      ],
+      "grpc": [],
+      "memcached": []
+    },
+    "response_buffering": {
+      "proxy": [
+        {
+          "registration": "oss/src/http/modules/ngx_http_proxy_module.c/ngx_http_proxy_module/proxy_buffer_size/1",
+          "source": "src/http/modules/ngx_http_proxy_module.c",
+          "line": 378,
+          "setter": "ngx_conf_set_size_slot",
+          "field_offset": "offsetof(ngx_http_proxy_loc_conf_t, upstream.buffer_size)",
+          "contexts": [
+            "NGX_HTTP_MAIN_CONF",
+            "NGX_HTTP_SRV_CONF",
+            "NGX_HTTP_LOC_CONF"
+          ]
+        },
+        {
+          "registration": "oss/src/http/modules/ngx_http_proxy_module.c/ngx_http_proxy_module/proxy_buffering/2",
+          "source": "src/http/modules/ngx_http_proxy_module.c",
+          "line": 259,
+          "setter": "ngx_conf_set_flag_slot",
+          "field_offset": "offsetof(ngx_http_proxy_loc_conf_t, upstream.buffering)",
+          "contexts": [
+            "NGX_HTTP_MAIN_CONF",
+            "NGX_HTTP_SRV_CONF",
+            "NGX_HTTP_LOC_CONF"
+          ]
+        },
+        {
+          "registration": "oss/src/http/modules/ngx_http_proxy_module.c/ngx_http_proxy_module/proxy_buffers/3",
+          "source": "src/http/modules/ngx_http_proxy_module.c",
+          "line": 392,
+          "setter": "ngx_conf_set_bufs_slot",
+          "field_offset": "offsetof(ngx_http_proxy_loc_conf_t, upstream.bufs)",
+          "contexts": [
+            "NGX_HTTP_MAIN_CONF",
+            "NGX_HTTP_SRV_CONF",
+            "NGX_HTTP_LOC_CONF"
+          ]
+        },
+        {
+          "registration": "oss/src/http/modules/ngx_http_proxy_module.c/ngx_http_proxy_module/proxy_busy_buffers_size/4",
+          "source": "src/http/modules/ngx_http_proxy_module.c",
+          "line": 399,
+          "setter": "ngx_conf_set_size_slot",
+          "field_offset": "offsetof(ngx_http_proxy_loc_conf_t, upstream.busy_buffers_size_conf)",
+          "contexts": [
+            "NGX_HTTP_MAIN_CONF",
+            "NGX_HTTP_SRV_CONF",
+            "NGX_HTTP_LOC_CONF"
+          ]
+        }
+      ],
+      "fastcgi": [
+        {
+          "registration": "oss/src/http/modules/ngx_http_fastcgi_module.c/ngx_http_fastcgi_module/fastcgi_buffer_size/1",
+          "source": "src/http/modules/ngx_http_fastcgi_module.c",
+          "line": 320,
+          "setter": "ngx_conf_set_size_slot",
+          "field_offset": "offsetof(ngx_http_fastcgi_loc_conf_t, upstream.buffer_size)",
+          "contexts": [
+            "NGX_HTTP_MAIN_CONF",
+            "NGX_HTTP_SRV_CONF",
+            "NGX_HTTP_LOC_CONF"
+          ]
+        },
+        {
+          "registration": "oss/src/http/modules/ngx_http_fastcgi_module.c/ngx_http_fastcgi_module/fastcgi_buffering/2",
+          "source": "src/http/modules/ngx_http_fastcgi_module.c",
+          "line": 264,
+          "setter": "ngx_conf_set_flag_slot",
+          "field_offset": "offsetof(ngx_http_fastcgi_loc_conf_t, upstream.buffering)",
+          "contexts": [
+            "NGX_HTTP_MAIN_CONF",
+            "NGX_HTTP_SRV_CONF",
+            "NGX_HTTP_LOC_CONF"
+          ]
+        },
+        {
+          "registration": "oss/src/http/modules/ngx_http_fastcgi_module.c/ngx_http_fastcgi_module/fastcgi_buffers/3",
+          "source": "src/http/modules/ngx_http_fastcgi_module.c",
+          "line": 355,
+          "setter": "ngx_conf_set_bufs_slot",
+          "field_offset": "offsetof(ngx_http_fastcgi_loc_conf_t, upstream.bufs)",
+          "contexts": [
+            "NGX_HTTP_MAIN_CONF",
+            "NGX_HTTP_SRV_CONF",
+            "NGX_HTTP_LOC_CONF"
+          ]
+        },
+        {
+          "registration": "oss/src/http/modules/ngx_http_fastcgi_module.c/ngx_http_fastcgi_module/fastcgi_busy_buffers_size/4",
+          "source": "src/http/modules/ngx_http_fastcgi_module.c",
+          "line": 362,
+          "setter": "ngx_conf_set_size_slot",
+          "field_offset": "offsetof(ngx_http_fastcgi_loc_conf_t, upstream.busy_buffers_size_conf)",
+          "contexts": [
+            "NGX_HTTP_MAIN_CONF",
+            "NGX_HTTP_SRV_CONF",
+            "NGX_HTTP_LOC_CONF"
+          ]
+        }
+      ],
+      "uwsgi": [
+        {
+          "registration": "oss/src/http/modules/ngx_http_uwsgi_module.c/ngx_http_uwsgi_module/uwsgi_buffer_size/1",
+          "source": "src/http/modules/ngx_http_uwsgi_module.c",
+          "line": 236,
+          "setter": "ngx_conf_set_size_slot",
+          "field_offset": "offsetof(ngx_http_uwsgi_loc_conf_t, upstream.buffer_size)",
+          "contexts": [
+            "NGX_HTTP_MAIN_CONF",
+            "NGX_HTTP_SRV_CONF",
+            "NGX_HTTP_LOC_CONF"
+          ]
+        },
+        {
+          "registration": "oss/src/http/modules/ngx_http_uwsgi_module.c/ngx_http_uwsgi_module/uwsgi_buffering/2",
+          "source": "src/http/modules/ngx_http_uwsgi_module.c",
+          "line": 187,
+          "setter": "ngx_conf_set_flag_slot",
+          "field_offset": "offsetof(ngx_http_uwsgi_loc_conf_t, upstream.buffering)",
+          "contexts": [
+            "NGX_HTTP_MAIN_CONF",
+            "NGX_HTTP_SRV_CONF",
+            "NGX_HTTP_LOC_CONF"
+          ]
+        },
+        {
+          "registration": "oss/src/http/modules/ngx_http_uwsgi_module.c/ngx_http_uwsgi_module/uwsgi_buffers/3",
+          "source": "src/http/modules/ngx_http_uwsgi_module.c",
+          "line": 271,
+          "setter": "ngx_conf_set_bufs_slot",
+          "field_offset": "offsetof(ngx_http_uwsgi_loc_conf_t, upstream.bufs)",
+          "contexts": [
+            "NGX_HTTP_MAIN_CONF",
+            "NGX_HTTP_SRV_CONF",
+            "NGX_HTTP_LOC_CONF"
+          ]
+        },
+        {
+          "registration": "oss/src/http/modules/ngx_http_uwsgi_module.c/ngx_http_uwsgi_module/uwsgi_busy_buffers_size/4",
+          "source": "src/http/modules/ngx_http_uwsgi_module.c",
+          "line": 278,
+          "setter": "ngx_conf_set_size_slot",
+          "field_offset": "offsetof(ngx_http_uwsgi_loc_conf_t, upstream.busy_buffers_size_conf)",
+          "contexts": [
+            "NGX_HTTP_MAIN_CONF",
+            "NGX_HTTP_SRV_CONF",
+            "NGX_HTTP_LOC_CONF"
+          ]
+        }
+      ],
+      "scgi": [
+        {
+          "registration": "oss/src/http/modules/ngx_http_scgi_module.c/ngx_http_scgi_module/scgi_buffer_size/1",
+          "source": "src/http/modules/ngx_http_scgi_module.c",
+          "line": 168,
+          "setter": "ngx_conf_set_size_slot",
+          "field_offset": "offsetof(ngx_http_scgi_loc_conf_t, upstream.buffer_size)",
+          "contexts": [
+            "NGX_HTTP_MAIN_CONF",
+            "NGX_HTTP_SRV_CONF",
+            "NGX_HTTP_LOC_CONF"
+          ]
+        },
+        {
+          "registration": "oss/src/http/modules/ngx_http_scgi_module.c/ngx_http_scgi_module/scgi_buffering/2",
+          "source": "src/http/modules/ngx_http_scgi_module.c",
+          "line": 119,
+          "setter": "ngx_conf_set_flag_slot",
+          "field_offset": "offsetof(ngx_http_scgi_loc_conf_t, upstream.buffering)",
+          "contexts": [
+            "NGX_HTTP_MAIN_CONF",
+            "NGX_HTTP_SRV_CONF",
+            "NGX_HTTP_LOC_CONF"
+          ]
+        },
+        {
+          "registration": "oss/src/http/modules/ngx_http_scgi_module.c/ngx_http_scgi_module/scgi_buffers/3",
+          "source": "src/http/modules/ngx_http_scgi_module.c",
+          "line": 203,
+          "setter": "ngx_conf_set_bufs_slot",
+          "field_offset": "offsetof(ngx_http_scgi_loc_conf_t, upstream.bufs)",
+          "contexts": [
+            "NGX_HTTP_MAIN_CONF",
+            "NGX_HTTP_SRV_CONF",
+            "NGX_HTTP_LOC_CONF"
+          ]
+        },
+        {
+          "registration": "oss/src/http/modules/ngx_http_scgi_module.c/ngx_http_scgi_module/scgi_busy_buffers_size/4",
+          "source": "src/http/modules/ngx_http_scgi_module.c",
+          "line": 210,
+          "setter": "ngx_conf_set_size_slot",
+          "field_offset": "offsetof(ngx_http_scgi_loc_conf_t, upstream.busy_buffers_size_conf)",
+          "contexts": [
+            "NGX_HTTP_MAIN_CONF",
+            "NGX_HTTP_SRV_CONF",
+            "NGX_HTTP_LOC_CONF"
+          ]
+        }
+      ],
+      "grpc": [
+        {
+          "registration": "oss/src/http/modules/ngx_http_grpc_module.c/ngx_http_grpc_module/grpc_buffer_size/1",
+          "source": "src/http/modules/ngx_http_grpc_module.c",
+          "line": 300,
+          "setter": "ngx_conf_set_size_slot",
+          "field_offset": "offsetof(ngx_http_grpc_loc_conf_t, upstream.buffer_size)",
+          "contexts": [
+            "NGX_HTTP_MAIN_CONF",
+            "NGX_HTTP_SRV_CONF",
+            "NGX_HTTP_LOC_CONF"
+          ]
+        }
+      ],
+      "memcached": [
+        {
+          "registration": "oss/src/http/modules/ngx_http_memcached_module.c/ngx_http_memcached_module/memcached_buffer_size/1",
+          "source": "src/http/modules/ngx_http_memcached_module.c",
+          "line": 91,
+          "setter": "ngx_conf_set_size_slot",
+          "field_offset": "offsetof(ngx_http_memcached_loc_conf_t, upstream.buffer_size)",
+          "contexts": [
+            "NGX_HTTP_MAIN_CONF",
+            "NGX_HTTP_SRV_CONF",
+            "NGX_HTTP_LOC_CONF"
+          ]
+        }
+      ]
+    },
+    "connect_deadline": {
+      "proxy": [
+        {
+          "registration": "oss/src/http/modules/ngx_http_proxy_module.c/ngx_http_proxy_module/proxy_connect_timeout/20",
+          "source": "src/http/modules/ngx_http_proxy_module.c",
+          "line": 294,
+          "setter": "ngx_conf_set_msec_slot",
+          "field_offset": "offsetof(ngx_http_proxy_loc_conf_t, upstream.connect_timeout)",
+          "contexts": [
+            "NGX_HTTP_MAIN_CONF",
+            "NGX_HTTP_SRV_CONF",
+            "NGX_HTTP_LOC_CONF"
+          ]
+        }
+      ],
+      "fastcgi": [
+        {
+          "registration": "oss/src/http/modules/ngx_http_fastcgi_module.c/ngx_http_fastcgi_module/fastcgi_connect_timeout/20",
+          "source": "src/http/modules/ngx_http_fastcgi_module.c",
+          "line": 299,
+          "setter": "ngx_conf_set_msec_slot",
+          "field_offset": "offsetof(ngx_http_fastcgi_loc_conf_t, upstream.connect_timeout)",
+          "contexts": [
+            "NGX_HTTP_MAIN_CONF",
+            "NGX_HTTP_SRV_CONF",
+            "NGX_HTTP_LOC_CONF"
+          ]
+        }
+      ],
+      "uwsgi": [
+        {
+          "registration": "oss/src/http/modules/ngx_http_uwsgi_module.c/ngx_http_uwsgi_module/uwsgi_connect_timeout/19",
+          "source": "src/http/modules/ngx_http_uwsgi_module.c",
+          "line": 222,
+          "setter": "ngx_conf_set_msec_slot",
+          "field_offset": "offsetof(ngx_http_uwsgi_loc_conf_t, upstream.connect_timeout)",
+          "contexts": [
+            "NGX_HTTP_MAIN_CONF",
+            "NGX_HTTP_SRV_CONF",
+            "NGX_HTTP_LOC_CONF"
+          ]
+        }
+      ],
+      "scgi": [
+        {
+          "registration": "oss/src/http/modules/ngx_http_scgi_module.c/ngx_http_scgi_module/scgi_connect_timeout/19",
+          "source": "src/http/modules/ngx_http_scgi_module.c",
+          "line": 154,
+          "setter": "ngx_conf_set_msec_slot",
+          "field_offset": "offsetof(ngx_http_scgi_loc_conf_t, upstream.connect_timeout)",
+          "contexts": [
+            "NGX_HTTP_MAIN_CONF",
+            "NGX_HTTP_SRV_CONF",
+            "NGX_HTTP_LOC_CONF"
+          ]
+        }
+      ],
+      "grpc": [
+        {
+          "registration": "oss/src/http/modules/ngx_http_grpc_module.c/ngx_http_grpc_module/grpc_connect_timeout/2",
+          "source": "src/http/modules/ngx_http_grpc_module.c",
+          "line": 279,
+          "setter": "ngx_conf_set_msec_slot",
+          "field_offset": "offsetof(ngx_http_grpc_loc_conf_t, upstream.connect_timeout)",
+          "contexts": [
+            "NGX_HTTP_MAIN_CONF",
+            "NGX_HTTP_SRV_CONF",
+            "NGX_HTTP_LOC_CONF"
+          ]
+        }
+      ],
+      "memcached": [
+        {
+          "registration": "oss/src/http/modules/ngx_http_memcached_module.c/ngx_http_memcached_module/memcached_connect_timeout/2",
+          "source": "src/http/modules/ngx_http_memcached_module.c",
+          "line": 77,
+          "setter": "ngx_conf_set_msec_slot",
+          "field_offset": "offsetof(ngx_http_memcached_loc_conf_t, upstream.connect_timeout)",
+          "contexts": [
+            "NGX_HTTP_MAIN_CONF",
+            "NGX_HTTP_SRV_CONF",
+            "NGX_HTTP_LOC_CONF"
+          ]
+        }
+      ]
+    },
+    "read_write_deadlines": {
+      "proxy": [
+        {
+          "registration": "oss/src/http/modules/ngx_http_proxy_module.c/ngx_http_proxy_module/proxy_read_timeout/44",
+          "source": "src/http/modules/ngx_http_proxy_module.c",
+          "line": 385,
+          "setter": "ngx_conf_set_msec_slot",
+          "field_offset": "offsetof(ngx_http_proxy_loc_conf_t, upstream.read_timeout)",
+          "contexts": [
+            "NGX_HTTP_MAIN_CONF",
+            "NGX_HTTP_SRV_CONF",
+            "NGX_HTTP_LOC_CONF"
+          ]
+        },
+        {
+          "registration": "oss/src/http/modules/ngx_http_proxy_module.c/ngx_http_proxy_module/proxy_send_timeout/48",
+          "source": "src/http/modules/ngx_http_proxy_module.c",
+          "line": 301,
+          "setter": "ngx_conf_set_msec_slot",
+          "field_offset": "offsetof(ngx_http_proxy_loc_conf_t, upstream.send_timeout)",
+          "contexts": [
+            "NGX_HTTP_MAIN_CONF",
+            "NGX_HTTP_SRV_CONF",
+            "NGX_HTTP_LOC_CONF"
+          ]
+        },
+        {
+          "registration": "oss/src/http/modules/ngx_http_proxy_module.c/ngx_http_proxy_module/proxy_socket_keepalive/51",
+          "source": "src/http/modules/ngx_http_proxy_module.c",
+          "line": 287,
+          "setter": "ngx_conf_set_flag_slot",
+          "field_offset": "offsetof(ngx_http_proxy_loc_conf_t, upstream.socket_keepalive)",
+          "contexts": [
+            "NGX_HTTP_MAIN_CONF",
+            "NGX_HTTP_SRV_CONF",
+            "NGX_HTTP_LOC_CONF"
+          ]
+        }
+      ],
+      "fastcgi": [
+        {
+          "registration": "oss/src/http/modules/ngx_http_fastcgi_module.c/ngx_http_fastcgi_module/fastcgi_read_timeout/39",
+          "source": "src/http/modules/ngx_http_fastcgi_module.c",
+          "line": 348,
+          "setter": "ngx_conf_set_msec_slot",
+          "field_offset": "offsetof(ngx_http_fastcgi_loc_conf_t, upstream.read_timeout)",
+          "contexts": [
+            "NGX_HTTP_MAIN_CONF",
+            "NGX_HTTP_SRV_CONF",
+            "NGX_HTTP_LOC_CONF"
+          ]
+        },
+        {
+          "registration": "oss/src/http/modules/ngx_http_fastcgi_module.c/ngx_http_fastcgi_module/fastcgi_send_timeout/42",
+          "source": "src/http/modules/ngx_http_fastcgi_module.c",
+          "line": 306,
+          "setter": "ngx_conf_set_msec_slot",
+          "field_offset": "offsetof(ngx_http_fastcgi_loc_conf_t, upstream.send_timeout)",
+          "contexts": [
+            "NGX_HTTP_MAIN_CONF",
+            "NGX_HTTP_SRV_CONF",
+            "NGX_HTTP_LOC_CONF"
+          ]
+        },
+        {
+          "registration": "oss/src/http/modules/ngx_http_fastcgi_module.c/ngx_http_fastcgi_module/fastcgi_socket_keepalive/43",
+          "source": "src/http/modules/ngx_http_fastcgi_module.c",
+          "line": 292,
+          "setter": "ngx_conf_set_flag_slot",
+          "field_offset": "offsetof(ngx_http_fastcgi_loc_conf_t, upstream.socket_keepalive)",
+          "contexts": [
+            "NGX_HTTP_MAIN_CONF",
+            "NGX_HTTP_SRV_CONF",
+            "NGX_HTTP_LOC_CONF"
+          ]
+        }
+      ],
+      "uwsgi": [
+        {
+          "registration": "oss/src/http/modules/ngx_http_uwsgi_module.c/ngx_http_uwsgi_module/uwsgi_read_timeout/38",
+          "source": "src/http/modules/ngx_http_uwsgi_module.c",
+          "line": 264,
+          "setter": "ngx_conf_set_msec_slot",
+          "field_offset": "offsetof(ngx_http_uwsgi_loc_conf_t, upstream.read_timeout)",
+          "contexts": [
+            "NGX_HTTP_MAIN_CONF",
+            "NGX_HTTP_SRV_CONF",
+            "NGX_HTTP_LOC_CONF"
+          ]
+        },
+        {
+          "registration": "oss/src/http/modules/ngx_http_uwsgi_module.c/ngx_http_uwsgi_module/uwsgi_send_timeout/40",
+          "source": "src/http/modules/ngx_http_uwsgi_module.c",
+          "line": 229,
+          "setter": "ngx_conf_set_msec_slot",
+          "field_offset": "offsetof(ngx_http_uwsgi_loc_conf_t, upstream.send_timeout)",
+          "contexts": [
+            "NGX_HTTP_MAIN_CONF",
+            "NGX_HTTP_SRV_CONF",
+            "NGX_HTTP_LOC_CONF"
+          ]
+        },
+        {
+          "registration": "oss/src/http/modules/ngx_http_uwsgi_module.c/ngx_http_uwsgi_module/uwsgi_socket_keepalive/41",
+          "source": "src/http/modules/ngx_http_uwsgi_module.c",
+          "line": 215,
+          "setter": "ngx_conf_set_flag_slot",
+          "field_offset": "offsetof(ngx_http_uwsgi_loc_conf_t, upstream.socket_keepalive)",
+          "contexts": [
+            "NGX_HTTP_MAIN_CONF",
+            "NGX_HTTP_SRV_CONF",
+            "NGX_HTTP_LOC_CONF"
+          ]
+        }
+      ],
+      "scgi": [
+        {
+          "registration": "oss/src/http/modules/ngx_http_scgi_module.c/ngx_http_scgi_module/scgi_read_timeout/36",
+          "source": "src/http/modules/ngx_http_scgi_module.c",
+          "line": 196,
+          "setter": "ngx_conf_set_msec_slot",
+          "field_offset": "offsetof(ngx_http_scgi_loc_conf_t, upstream.read_timeout)",
+          "contexts": [
+            "NGX_HTTP_MAIN_CONF",
+            "NGX_HTTP_SRV_CONF",
+            "NGX_HTTP_LOC_CONF"
+          ]
+        },
+        {
+          "registration": "oss/src/http/modules/ngx_http_scgi_module.c/ngx_http_scgi_module/scgi_send_timeout/38",
+          "source": "src/http/modules/ngx_http_scgi_module.c",
+          "line": 161,
+          "setter": "ngx_conf_set_msec_slot",
+          "field_offset": "offsetof(ngx_http_scgi_loc_conf_t, upstream.send_timeout)",
+          "contexts": [
+            "NGX_HTTP_MAIN_CONF",
+            "NGX_HTTP_SRV_CONF",
+            "NGX_HTTP_LOC_CONF"
+          ]
+        },
+        {
+          "registration": "oss/src/http/modules/ngx_http_scgi_module.c/ngx_http_scgi_module/scgi_socket_keepalive/39",
+          "source": "src/http/modules/ngx_http_scgi_module.c",
+          "line": 147,
+          "setter": "ngx_conf_set_flag_slot",
+          "field_offset": "offsetof(ngx_http_scgi_loc_conf_t, upstream.socket_keepalive)",
+          "contexts": [
+            "NGX_HTTP_MAIN_CONF",
+            "NGX_HTTP_SRV_CONF",
+            "NGX_HTTP_LOC_CONF"
+          ]
+        }
+      ],
+      "grpc": [
+        {
+          "registration": "oss/src/http/modules/ngx_http_grpc_module.c/ngx_http_grpc_module/grpc_read_timeout/11",
+          "source": "src/http/modules/ngx_http_grpc_module.c",
+          "line": 307,
+          "setter": "ngx_conf_set_msec_slot",
+          "field_offset": "offsetof(ngx_http_grpc_loc_conf_t, upstream.read_timeout)",
+          "contexts": [
+            "NGX_HTTP_MAIN_CONF",
+            "NGX_HTTP_SRV_CONF",
+            "NGX_HTTP_LOC_CONF"
+          ]
+        },
+        {
+          "registration": "oss/src/http/modules/ngx_http_grpc_module.c/ngx_http_grpc_module/grpc_send_timeout/12",
+          "source": "src/http/modules/ngx_http_grpc_module.c",
+          "line": 286,
+          "setter": "ngx_conf_set_msec_slot",
+          "field_offset": "offsetof(ngx_http_grpc_loc_conf_t, upstream.send_timeout)",
+          "contexts": [
+            "NGX_HTTP_MAIN_CONF",
+            "NGX_HTTP_SRV_CONF",
+            "NGX_HTTP_LOC_CONF"
+          ]
+        },
+        {
+          "registration": "oss/src/http/modules/ngx_http_grpc_module.c/ngx_http_grpc_module/grpc_socket_keepalive/14",
+          "source": "src/http/modules/ngx_http_grpc_module.c",
+          "line": 272,
+          "setter": "ngx_conf_set_flag_slot",
+          "field_offset": "offsetof(ngx_http_grpc_loc_conf_t, upstream.socket_keepalive)",
+          "contexts": [
+            "NGX_HTTP_MAIN_CONF",
+            "NGX_HTTP_SRV_CONF",
+            "NGX_HTTP_LOC_CONF"
+          ]
+        }
+      ],
+      "memcached": [
+        {
+          "registration": "oss/src/http/modules/ngx_http_memcached_module.c/ngx_http_memcached_module/memcached_read_timeout/8",
+          "source": "src/http/modules/ngx_http_memcached_module.c",
+          "line": 98,
+          "setter": "ngx_conf_set_msec_slot",
+          "field_offset": "offsetof(ngx_http_memcached_loc_conf_t, upstream.read_timeout)",
+          "contexts": [
+            "NGX_HTTP_MAIN_CONF",
+            "NGX_HTTP_SRV_CONF",
+            "NGX_HTTP_LOC_CONF"
+          ]
+        },
+        {
+          "registration": "oss/src/http/modules/ngx_http_memcached_module.c/ngx_http_memcached_module/memcached_send_timeout/9",
+          "source": "src/http/modules/ngx_http_memcached_module.c",
+          "line": 84,
+          "setter": "ngx_conf_set_msec_slot",
+          "field_offset": "offsetof(ngx_http_memcached_loc_conf_t, upstream.send_timeout)",
+          "contexts": [
+            "NGX_HTTP_MAIN_CONF",
+            "NGX_HTTP_SRV_CONF",
+            "NGX_HTTP_LOC_CONF"
+          ]
+        },
+        {
+          "registration": "oss/src/http/modules/ngx_http_memcached_module.c/ngx_http_memcached_module/memcached_socket_keepalive/10",
+          "source": "src/http/modules/ngx_http_memcached_module.c",
+          "line": 70,
+          "setter": "ngx_conf_set_flag_slot",
+          "field_offset": "offsetof(ngx_http_memcached_loc_conf_t, upstream.socket_keepalive)",
+          "contexts": [
+            "NGX_HTTP_MAIN_CONF",
+            "NGX_HTTP_SRV_CONF",
+            "NGX_HTTP_LOC_CONF"
+          ]
+        }
+      ]
+    },
+    "header_transformations": {
+      "proxy": [
+        {
+          "registration": "oss/src/http/modules/ngx_http_proxy_module.c/ngx_http_proxy_module/proxy_hide_header/27",
+          "source": "src/http/modules/ngx_http_proxy_module.c",
+          "line": 585,
+          "setter": "ngx_conf_set_str_array_slot",
+          "field_offset": "offsetof(ngx_http_proxy_loc_conf_t, upstream.hide_headers)",
+          "contexts": [
+            "NGX_HTTP_MAIN_CONF",
+            "NGX_HTTP_SRV_CONF",
+            "NGX_HTTP_LOC_CONF"
+          ]
+        },
+        {
+          "registration": "oss/src/http/modules/ngx_http_proxy_module.c/ngx_http_proxy_module/proxy_ignore_headers/30",
+          "source": "src/http/modules/ngx_http_proxy_module.c",
+          "line": 592,
+          "setter": "ngx_conf_set_bitmask_slot",
+          "field_offset": "offsetof(ngx_http_proxy_loc_conf_t, upstream.ignore_headers)",
+          "contexts": [
+            "NGX_HTTP_MAIN_CONF",
+            "NGX_HTTP_SRV_CONF",
+            "NGX_HTTP_LOC_CONF"
+          ]
+        },
+        {
+          "registration": "oss/src/http/modules/ngx_http_proxy_module.c/ngx_http_proxy_module/proxy_intercept_errors/31",
+          "source": "src/http/modules/ngx_http_proxy_module.c",
+          "line": 315,
+          "setter": "ngx_conf_set_flag_slot",
+          "field_offset": "offsetof(ngx_http_proxy_loc_conf_t, upstream.intercept_errors)",
+          "contexts": [
+            "NGX_HTTP_MAIN_CONF",
+            "NGX_HTTP_SRV_CONF",
+            "NGX_HTTP_LOC_CONF"
+          ]
+        },
+        {
+          "registration": "oss/src/http/modules/ngx_http_proxy_module.c/ngx_http_proxy_module/proxy_pass_header/40",
+          "source": "src/http/modules/ngx_http_proxy_module.c",
+          "line": 578,
+          "setter": "ngx_conf_set_str_array_slot",
+          "field_offset": "offsetof(ngx_http_proxy_loc_conf_t, upstream.pass_headers)",
+          "contexts": [
+            "NGX_HTTP_MAIN_CONF",
+            "NGX_HTTP_SRV_CONF",
+            "NGX_HTTP_LOC_CONF"
+          ]
+        },
+        {
+          "registration": "oss/src/http/modules/ngx_http_proxy_module.c/ngx_http_proxy_module/proxy_pass_request_headers/42",
+          "source": "src/http/modules/ngx_http_proxy_module.c",
+          "line": 357,
+          "setter": "ngx_conf_set_flag_slot",
+          "field_offset": "offsetof(ngx_http_proxy_loc_conf_t, upstream.pass_request_headers)",
+          "contexts": [
+            "NGX_HTTP_MAIN_CONF",
+            "NGX_HTTP_SRV_CONF",
+            "NGX_HTTP_LOC_CONF"
+          ]
+        },
+        {
+          "registration": "oss/src/http/modules/ngx_http_proxy_module.c/ngx_http_proxy_module/proxy_set_header/50",
+          "source": "src/http/modules/ngx_http_proxy_module.c",
+          "line": 322,
+          "setter": "ngx_conf_set_keyval_slot",
+          "field_offset": "offsetof(ngx_http_proxy_loc_conf_t, headers_source)",
+          "contexts": [
+            "NGX_HTTP_MAIN_CONF",
+            "NGX_HTTP_SRV_CONF",
+            "NGX_HTTP_LOC_CONF"
+          ]
+        }
+      ],
+      "fastcgi": [
+        {
+          "registration": "oss/src/http/modules/ngx_http_fastcgi_module.c/ngx_http_fastcgi_module/fastcgi_hide_header/22",
+          "source": "src/http/modules/ngx_http_fastcgi_module.c",
+          "line": 548,
+          "setter": "ngx_conf_set_str_array_slot",
+          "field_offset": "offsetof(ngx_http_fastcgi_loc_conf_t, upstream.hide_headers)",
+          "contexts": [
+            "NGX_HTTP_MAIN_CONF",
+            "NGX_HTTP_SRV_CONF",
+            "NGX_HTTP_LOC_CONF"
+          ]
+        },
+        {
+          "registration": "oss/src/http/modules/ngx_http_fastcgi_module.c/ngx_http_fastcgi_module/fastcgi_ignore_headers/24",
+          "source": "src/http/modules/ngx_http_fastcgi_module.c",
+          "line": 555,
+          "setter": "ngx_conf_set_bitmask_slot",
+          "field_offset": "offsetof(ngx_http_fastcgi_loc_conf_t, upstream.ignore_headers)",
+          "contexts": [
+            "NGX_HTTP_MAIN_CONF",
+            "NGX_HTTP_SRV_CONF",
+            "NGX_HTTP_LOC_CONF"
+          ]
+        },
+        {
+          "registration": "oss/src/http/modules/ngx_http_fastcgi_module.c/ngx_http_fastcgi_module/fastcgi_intercept_errors/26",
+          "source": "src/http/modules/ngx_http_fastcgi_module.c",
+          "line": 341,
+          "setter": "ngx_conf_set_flag_slot",
+          "field_offset": "offsetof(ngx_http_fastcgi_loc_conf_t, upstream.intercept_errors)",
+          "contexts": [
+            "NGX_HTTP_MAIN_CONF",
+            "NGX_HTTP_SRV_CONF",
+            "NGX_HTTP_LOC_CONF"
+          ]
+        },
+        {
+          "registration": "oss/src/http/modules/ngx_http_fastcgi_module.c/ngx_http_fastcgi_module/fastcgi_param/34",
+          "source": "src/http/modules/ngx_http_fastcgi_module.c",
+          "line": 534,
+          "setter": "ngx_http_upstream_param_set_slot",
+          "field_offset": "offsetof(ngx_http_fastcgi_loc_conf_t, params_source)",
+          "contexts": [
+            "NGX_HTTP_MAIN_CONF",
+            "NGX_HTTP_SRV_CONF",
+            "NGX_HTTP_LOC_CONF"
+          ]
+        },
+        {
+          "registration": "oss/src/http/modules/ngx_http_fastcgi_module.c/ngx_http_fastcgi_module/fastcgi_pass_header/36",
+          "source": "src/http/modules/ngx_http_fastcgi_module.c",
+          "line": 541,
+          "setter": "ngx_conf_set_str_array_slot",
+          "field_offset": "offsetof(ngx_http_fastcgi_loc_conf_t, upstream.pass_headers)",
+          "contexts": [
+            "NGX_HTTP_MAIN_CONF",
+            "NGX_HTTP_SRV_CONF",
+            "NGX_HTTP_LOC_CONF"
+          ]
+        },
+        {
+          "registration": "oss/src/http/modules/ngx_http_fastcgi_module.c/ngx_http_fastcgi_module/fastcgi_pass_request_headers/38",
+          "source": "src/http/modules/ngx_http_fastcgi_module.c",
+          "line": 327,
+          "setter": "ngx_conf_set_flag_slot",
+          "field_offset": "offsetof(ngx_http_fastcgi_loc_conf_t, upstream.pass_request_headers)",
+          "contexts": [
+            "NGX_HTTP_MAIN_CONF",
+            "NGX_HTTP_SRV_CONF",
+            "NGX_HTTP_LOC_CONF"
+          ]
+        }
+      ],
+      "uwsgi": [
+        {
+          "registration": "oss/src/http/modules/ngx_http_uwsgi_module.c/ngx_http_uwsgi_module/uwsgi_hide_header/21",
+          "source": "src/http/modules/ngx_http_uwsgi_module.c",
+          "line": 471,
+          "setter": "ngx_conf_set_str_array_slot",
+          "field_offset": "offsetof(ngx_http_uwsgi_loc_conf_t, upstream.hide_headers)",
+          "contexts": [
+            "NGX_HTTP_MAIN_CONF",
+            "NGX_HTTP_SRV_CONF",
+            "NGX_HTTP_LOC_CONF"
+          ]
+        },
+        {
+          "registration": "oss/src/http/modules/ngx_http_uwsgi_module.c/ngx_http_uwsgi_module/uwsgi_ignore_headers/23",
+          "source": "src/http/modules/ngx_http_uwsgi_module.c",
+          "line": 478,
+          "setter": "ngx_conf_set_bitmask_slot",
+          "field_offset": "offsetof(ngx_http_uwsgi_loc_conf_t, upstream.ignore_headers)",
+          "contexts": [
+            "NGX_HTTP_MAIN_CONF",
+            "NGX_HTTP_SRV_CONF",
+            "NGX_HTTP_LOC_CONF"
+          ]
+        },
+        {
+          "registration": "oss/src/http/modules/ngx_http_uwsgi_module.c/ngx_http_uwsgi_module/uwsgi_intercept_errors/24",
+          "source": "src/http/modules/ngx_http_uwsgi_module.c",
+          "line": 257,
+          "setter": "ngx_conf_set_flag_slot",
+          "field_offset": "offsetof(ngx_http_uwsgi_loc_conf_t, upstream.intercept_errors)",
+          "contexts": [
+            "NGX_HTTP_MAIN_CONF",
+            "NGX_HTTP_SRV_CONF",
+            "NGX_HTTP_LOC_CONF"
+          ]
+        },
+        {
+          "registration": "oss/src/http/modules/ngx_http_uwsgi_module.c/ngx_http_uwsgi_module/uwsgi_param/33",
+          "source": "src/http/modules/ngx_http_uwsgi_module.c",
+          "line": 450,
+          "setter": "ngx_http_upstream_param_set_slot",
+          "field_offset": "offsetof(ngx_http_uwsgi_loc_conf_t, params_source)",
+          "contexts": [
+            "NGX_HTTP_MAIN_CONF",
+            "NGX_HTTP_SRV_CONF",
+            "NGX_HTTP_LOC_CONF"
+          ]
+        },
+        {
+          "registration": "oss/src/http/modules/ngx_http_uwsgi_module.c/ngx_http_uwsgi_module/uwsgi_pass_header/35",
+          "source": "src/http/modules/ngx_http_uwsgi_module.c",
+          "line": 464,
+          "setter": "ngx_conf_set_str_array_slot",
+          "field_offset": "offsetof(ngx_http_uwsgi_loc_conf_t, upstream.pass_headers)",
+          "contexts": [
+            "NGX_HTTP_MAIN_CONF",
+            "NGX_HTTP_SRV_CONF",
+            "NGX_HTTP_LOC_CONF"
+          ]
+        },
+        {
+          "registration": "oss/src/http/modules/ngx_http_uwsgi_module.c/ngx_http_uwsgi_module/uwsgi_pass_request_headers/37",
+          "source": "src/http/modules/ngx_http_uwsgi_module.c",
+          "line": 243,
+          "setter": "ngx_conf_set_flag_slot",
+          "field_offset": "offsetof(ngx_http_uwsgi_loc_conf_t, upstream.pass_request_headers)",
+          "contexts": [
+            "NGX_HTTP_MAIN_CONF",
+            "NGX_HTTP_SRV_CONF",
+            "NGX_HTTP_LOC_CONF"
+          ]
+        }
+      ],
+      "scgi": [
+        {
+          "registration": "oss/src/http/modules/ngx_http_scgi_module.c/ngx_http_scgi_module/scgi_hide_header/21",
+          "source": "src/http/modules/ngx_http_scgi_module.c",
+          "line": 396,
+          "setter": "ngx_conf_set_str_array_slot",
+          "field_offset": "offsetof(ngx_http_scgi_loc_conf_t, upstream.hide_headers)",
+          "contexts": [
+            "NGX_HTTP_MAIN_CONF",
+            "NGX_HTTP_SRV_CONF",
+            "NGX_HTTP_LOC_CONF"
+          ]
+        },
+        {
+          "registration": "oss/src/http/modules/ngx_http_scgi_module.c/ngx_http_scgi_module/scgi_ignore_headers/23",
+          "source": "src/http/modules/ngx_http_scgi_module.c",
+          "line": 403,
+          "setter": "ngx_conf_set_bitmask_slot",
+          "field_offset": "offsetof(ngx_http_scgi_loc_conf_t, upstream.ignore_headers)",
+          "contexts": [
+            "NGX_HTTP_MAIN_CONF",
+            "NGX_HTTP_SRV_CONF",
+            "NGX_HTTP_LOC_CONF"
+          ]
+        },
+        {
+          "registration": "oss/src/http/modules/ngx_http_scgi_module.c/ngx_http_scgi_module/scgi_intercept_errors/24",
+          "source": "src/http/modules/ngx_http_scgi_module.c",
+          "line": 189,
+          "setter": "ngx_conf_set_flag_slot",
+          "field_offset": "offsetof(ngx_http_scgi_loc_conf_t, upstream.intercept_errors)",
+          "contexts": [
+            "NGX_HTTP_MAIN_CONF",
+            "NGX_HTTP_SRV_CONF",
+            "NGX_HTTP_LOC_CONF"
+          ]
+        },
+        {
+          "registration": "oss/src/http/modules/ngx_http_scgi_module.c/ngx_http_scgi_module/scgi_param/31",
+          "source": "src/http/modules/ngx_http_scgi_module.c",
+          "line": 382,
+          "setter": "ngx_http_upstream_param_set_slot",
+          "field_offset": "offsetof(ngx_http_scgi_loc_conf_t, params_source)",
+          "contexts": [
+            "NGX_HTTP_MAIN_CONF",
+            "NGX_HTTP_SRV_CONF",
+            "NGX_HTTP_LOC_CONF"
+          ]
+        },
+        {
+          "registration": "oss/src/http/modules/ngx_http_scgi_module.c/ngx_http_scgi_module/scgi_pass_header/33",
+          "source": "src/http/modules/ngx_http_scgi_module.c",
+          "line": 389,
+          "setter": "ngx_conf_set_str_array_slot",
+          "field_offset": "offsetof(ngx_http_scgi_loc_conf_t, upstream.pass_headers)",
+          "contexts": [
+            "NGX_HTTP_MAIN_CONF",
+            "NGX_HTTP_SRV_CONF",
+            "NGX_HTTP_LOC_CONF"
+          ]
+        },
+        {
+          "registration": "oss/src/http/modules/ngx_http_scgi_module.c/ngx_http_scgi_module/scgi_pass_request_headers/35",
+          "source": "src/http/modules/ngx_http_scgi_module.c",
+          "line": 175,
+          "setter": "ngx_conf_set_flag_slot",
+          "field_offset": "offsetof(ngx_http_scgi_loc_conf_t, upstream.pass_request_headers)",
+          "contexts": [
+            "NGX_HTTP_MAIN_CONF",
+            "NGX_HTTP_SRV_CONF",
+            "NGX_HTTP_LOC_CONF"
+          ]
+        }
+      ],
+      "grpc": [
+        {
+          "registration": "oss/src/http/modules/ngx_http_grpc_module.c/ngx_http_grpc_module/grpc_hide_header/3",
+          "source": "src/http/modules/ngx_http_grpc_module.c",
+          "line": 349,
+          "setter": "ngx_conf_set_str_array_slot",
+          "field_offset": "offsetof(ngx_http_grpc_loc_conf_t, upstream.hide_headers)",
+          "contexts": [
+            "NGX_HTTP_MAIN_CONF",
+            "NGX_HTTP_SRV_CONF",
+            "NGX_HTTP_LOC_CONF"
+          ]
+        },
+        {
+          "registration": "oss/src/http/modules/ngx_http_grpc_module.c/ngx_http_grpc_module/grpc_ignore_headers/4",
+          "source": "src/http/modules/ngx_http_grpc_module.c",
+          "line": 356,
+          "setter": "ngx_conf_set_bitmask_slot",
+          "field_offset": "offsetof(ngx_http_grpc_loc_conf_t, upstream.ignore_headers)",
+          "contexts": [
+            "NGX_HTTP_MAIN_CONF",
+            "NGX_HTTP_SRV_CONF",
+            "NGX_HTTP_LOC_CONF"
+          ]
+        },
+        {
+          "registration": "oss/src/http/modules/ngx_http_grpc_module.c/ngx_http_grpc_module/grpc_intercept_errors/5",
+          "source": "src/http/modules/ngx_http_grpc_module.c",
+          "line": 293,
+          "setter": "ngx_conf_set_flag_slot",
+          "field_offset": "offsetof(ngx_http_grpc_loc_conf_t, upstream.intercept_errors)",
+          "contexts": [
+            "NGX_HTTP_MAIN_CONF",
+            "NGX_HTTP_SRV_CONF",
+            "NGX_HTTP_LOC_CONF"
+          ]
+        },
+        {
+          "registration": "oss/src/http/modules/ngx_http_grpc_module.c/ngx_http_grpc_module/grpc_pass_header/10",
+          "source": "src/http/modules/ngx_http_grpc_module.c",
+          "line": 342,
+          "setter": "ngx_conf_set_str_array_slot",
+          "field_offset": "offsetof(ngx_http_grpc_loc_conf_t, upstream.pass_headers)",
+          "contexts": [
+            "NGX_HTTP_MAIN_CONF",
+            "NGX_HTTP_SRV_CONF",
+            "NGX_HTTP_LOC_CONF"
+          ]
+        },
+        {
+          "registration": "oss/src/http/modules/ngx_http_grpc_module.c/ngx_http_grpc_module/grpc_set_header/13",
+          "source": "src/http/modules/ngx_http_grpc_module.c",
+          "line": 335,
+          "setter": "ngx_conf_set_keyval_slot",
+          "field_offset": "offsetof(ngx_http_grpc_loc_conf_t, headers_source)",
+          "contexts": [
+            "NGX_HTTP_MAIN_CONF",
+            "NGX_HTTP_SRV_CONF",
+            "NGX_HTTP_LOC_CONF"
+          ]
+        }
+      ],
+      "memcached": [
+        {
+          "registration": "oss/src/http/modules/ngx_http_memcached_module.c/ngx_http_memcached_module/memcached_gzip_flag/3",
+          "source": "src/http/modules/ngx_http_memcached_module.c",
+          "line": 126,
+          "setter": "ngx_conf_set_num_slot",
+          "field_offset": "offsetof(ngx_http_memcached_loc_conf_t, gzip_flag)",
+          "contexts": [
+            "NGX_HTTP_MAIN_CONF",
+            "NGX_HTTP_SRV_CONF",
+            "NGX_HTTP_LOC_CONF"
+          ]
+        }
+      ]
+    },
+    "retry_conditions": {
+      "proxy": [
+        {
+          "registration": "oss/src/http/modules/ngx_http_proxy_module.c/ngx_http_proxy_module/proxy_next_upstream/35",
+          "source": "src/http/modules/ngx_http_proxy_module.c",
+          "line": 557,
+          "setter": "ngx_conf_set_bitmask_slot",
+          "field_offset": "offsetof(ngx_http_proxy_loc_conf_t, upstream.next_upstream)",
+          "contexts": [
+            "NGX_HTTP_MAIN_CONF",
+            "NGX_HTTP_SRV_CONF",
+            "NGX_HTTP_LOC_CONF"
+          ]
+        },
+        {
+          "registration": "oss/src/http/modules/ngx_http_proxy_module.c/ngx_http_proxy_module/proxy_next_upstream_timeout/36",
+          "source": "src/http/modules/ngx_http_proxy_module.c",
+          "line": 571,
+          "setter": "ngx_conf_set_msec_slot",
+          "field_offset": "offsetof(ngx_http_proxy_loc_conf_t, upstream.next_upstream_timeout)",
+          "contexts": [
+            "NGX_HTTP_MAIN_CONF",
+            "NGX_HTTP_SRV_CONF",
+            "NGX_HTTP_LOC_CONF"
+          ]
+        },
+        {
+          "registration": "oss/src/http/modules/ngx_http_proxy_module.c/ngx_http_proxy_module/proxy_next_upstream_tries/37",
+          "source": "src/http/modules/ngx_http_proxy_module.c",
+          "line": 564,
+          "setter": "ngx_conf_set_num_slot",
+          "field_offset": "offsetof(ngx_http_proxy_loc_conf_t, upstream.next_upstream_tries)",
+          "contexts": [
+            "NGX_HTTP_MAIN_CONF",
+            "NGX_HTTP_SRV_CONF",
+            "NGX_HTTP_LOC_CONF"
+          ]
+        }
+      ],
+      "fastcgi": [
+        {
+          "registration": "oss/src/http/modules/ngx_http_fastcgi_module.c/ngx_http_fastcgi_module/fastcgi_next_upstream/30",
+          "source": "src/http/modules/ngx_http_fastcgi_module.c",
+          "line": 513,
+          "setter": "ngx_conf_set_bitmask_slot",
+          "field_offset": "offsetof(ngx_http_fastcgi_loc_conf_t, upstream.next_upstream)",
+          "contexts": [
+            "NGX_HTTP_MAIN_CONF",
+            "NGX_HTTP_SRV_CONF",
+            "NGX_HTTP_LOC_CONF"
+          ]
+        },
+        {
+          "registration": "oss/src/http/modules/ngx_http_fastcgi_module.c/ngx_http_fastcgi_module/fastcgi_next_upstream_timeout/31",
+          "source": "src/http/modules/ngx_http_fastcgi_module.c",
+          "line": 527,
+          "setter": "ngx_conf_set_msec_slot",
+          "field_offset": "offsetof(ngx_http_fastcgi_loc_conf_t, upstream.next_upstream_timeout)",
+          "contexts": [
+            "NGX_HTTP_MAIN_CONF",
+            "NGX_HTTP_SRV_CONF",
+            "NGX_HTTP_LOC_CONF"
+          ]
+        },
+        {
+          "registration": "oss/src/http/modules/ngx_http_fastcgi_module.c/ngx_http_fastcgi_module/fastcgi_next_upstream_tries/32",
+          "source": "src/http/modules/ngx_http_fastcgi_module.c",
+          "line": 520,
+          "setter": "ngx_conf_set_num_slot",
+          "field_offset": "offsetof(ngx_http_fastcgi_loc_conf_t, upstream.next_upstream_tries)",
+          "contexts": [
+            "NGX_HTTP_MAIN_CONF",
+            "NGX_HTTP_SRV_CONF",
+            "NGX_HTTP_LOC_CONF"
+          ]
+        }
+      ],
+      "uwsgi": [
+        {
+          "registration": "oss/src/http/modules/ngx_http_uwsgi_module.c/ngx_http_uwsgi_module/uwsgi_next_upstream/29",
+          "source": "src/http/modules/ngx_http_uwsgi_module.c",
+          "line": 429,
+          "setter": "ngx_conf_set_bitmask_slot",
+          "field_offset": "offsetof(ngx_http_uwsgi_loc_conf_t, upstream.next_upstream)",
+          "contexts": [
+            "NGX_HTTP_MAIN_CONF",
+            "NGX_HTTP_SRV_CONF",
+            "NGX_HTTP_LOC_CONF"
+          ]
+        },
+        {
+          "registration": "oss/src/http/modules/ngx_http_uwsgi_module.c/ngx_http_uwsgi_module/uwsgi_next_upstream_timeout/30",
+          "source": "src/http/modules/ngx_http_uwsgi_module.c",
+          "line": 443,
+          "setter": "ngx_conf_set_msec_slot",
+          "field_offset": "offsetof(ngx_http_uwsgi_loc_conf_t, upstream.next_upstream_timeout)",
+          "contexts": [
+            "NGX_HTTP_MAIN_CONF",
+            "NGX_HTTP_SRV_CONF",
+            "NGX_HTTP_LOC_CONF"
+          ]
+        },
+        {
+          "registration": "oss/src/http/modules/ngx_http_uwsgi_module.c/ngx_http_uwsgi_module/uwsgi_next_upstream_tries/31",
+          "source": "src/http/modules/ngx_http_uwsgi_module.c",
+          "line": 436,
+          "setter": "ngx_conf_set_num_slot",
+          "field_offset": "offsetof(ngx_http_uwsgi_loc_conf_t, upstream.next_upstream_tries)",
+          "contexts": [
+            "NGX_HTTP_MAIN_CONF",
+            "NGX_HTTP_SRV_CONF",
+            "NGX_HTTP_LOC_CONF"
+          ]
+        }
+      ],
+      "scgi": [
+        {
+          "registration": "oss/src/http/modules/ngx_http_scgi_module.c/ngx_http_scgi_module/scgi_next_upstream/27",
+          "source": "src/http/modules/ngx_http_scgi_module.c",
+          "line": 361,
+          "setter": "ngx_conf_set_bitmask_slot",
+          "field_offset": "offsetof(ngx_http_scgi_loc_conf_t, upstream.next_upstream)",
+          "contexts": [
+            "NGX_HTTP_MAIN_CONF",
+            "NGX_HTTP_SRV_CONF",
+            "NGX_HTTP_LOC_CONF"
+          ]
+        },
+        {
+          "registration": "oss/src/http/modules/ngx_http_scgi_module.c/ngx_http_scgi_module/scgi_next_upstream_timeout/28",
+          "source": "src/http/modules/ngx_http_scgi_module.c",
+          "line": 375,
+          "setter": "ngx_conf_set_msec_slot",
+          "field_offset": "offsetof(ngx_http_scgi_loc_conf_t, upstream.next_upstream_timeout)",
+          "contexts": [
+            "NGX_HTTP_MAIN_CONF",
+            "NGX_HTTP_SRV_CONF",
+            "NGX_HTTP_LOC_CONF"
+          ]
+        },
+        {
+          "registration": "oss/src/http/modules/ngx_http_scgi_module.c/ngx_http_scgi_module/scgi_next_upstream_tries/29",
+          "source": "src/http/modules/ngx_http_scgi_module.c",
+          "line": 368,
+          "setter": "ngx_conf_set_num_slot",
+          "field_offset": "offsetof(ngx_http_scgi_loc_conf_t, upstream.next_upstream_tries)",
+          "contexts": [
+            "NGX_HTTP_MAIN_CONF",
+            "NGX_HTTP_SRV_CONF",
+            "NGX_HTTP_LOC_CONF"
+          ]
+        }
+      ],
+      "grpc": [
+        {
+          "registration": "oss/src/http/modules/ngx_http_grpc_module.c/ngx_http_grpc_module/grpc_next_upstream/6",
+          "source": "src/http/modules/ngx_http_grpc_module.c",
+          "line": 314,
+          "setter": "ngx_conf_set_bitmask_slot",
+          "field_offset": "offsetof(ngx_http_grpc_loc_conf_t, upstream.next_upstream)",
+          "contexts": [
+            "NGX_HTTP_MAIN_CONF",
+            "NGX_HTTP_SRV_CONF",
+            "NGX_HTTP_LOC_CONF"
+          ]
+        },
+        {
+          "registration": "oss/src/http/modules/ngx_http_grpc_module.c/ngx_http_grpc_module/grpc_next_upstream_timeout/7",
+          "source": "src/http/modules/ngx_http_grpc_module.c",
+          "line": 328,
+          "setter": "ngx_conf_set_msec_slot",
+          "field_offset": "offsetof(ngx_http_grpc_loc_conf_t, upstream.next_upstream_timeout)",
+          "contexts": [
+            "NGX_HTTP_MAIN_CONF",
+            "NGX_HTTP_SRV_CONF",
+            "NGX_HTTP_LOC_CONF"
+          ]
+        },
+        {
+          "registration": "oss/src/http/modules/ngx_http_grpc_module.c/ngx_http_grpc_module/grpc_next_upstream_tries/8",
+          "source": "src/http/modules/ngx_http_grpc_module.c",
+          "line": 321,
+          "setter": "ngx_conf_set_num_slot",
+          "field_offset": "offsetof(ngx_http_grpc_loc_conf_t, upstream.next_upstream_tries)",
+          "contexts": [
+            "NGX_HTTP_MAIN_CONF",
+            "NGX_HTTP_SRV_CONF",
+            "NGX_HTTP_LOC_CONF"
+          ]
+        }
+      ],
+      "memcached": [
+        {
+          "registration": "oss/src/http/modules/ngx_http_memcached_module.c/ngx_http_memcached_module/memcached_next_upstream/4",
+          "source": "src/http/modules/ngx_http_memcached_module.c",
+          "line": 105,
+          "setter": "ngx_conf_set_bitmask_slot",
+          "field_offset": "offsetof(ngx_http_memcached_loc_conf_t, upstream.next_upstream)",
+          "contexts": [
+            "NGX_HTTP_MAIN_CONF",
+            "NGX_HTTP_SRV_CONF",
+            "NGX_HTTP_LOC_CONF"
+          ]
+        },
+        {
+          "registration": "oss/src/http/modules/ngx_http_memcached_module.c/ngx_http_memcached_module/memcached_next_upstream_timeout/5",
+          "source": "src/http/modules/ngx_http_memcached_module.c",
+          "line": 119,
+          "setter": "ngx_conf_set_msec_slot",
+          "field_offset": "offsetof(ngx_http_memcached_loc_conf_t, upstream.next_upstream_timeout)",
+          "contexts": [
+            "NGX_HTTP_MAIN_CONF",
+            "NGX_HTTP_SRV_CONF",
+            "NGX_HTTP_LOC_CONF"
+          ]
+        },
+        {
+          "registration": "oss/src/http/modules/ngx_http_memcached_module.c/ngx_http_memcached_module/memcached_next_upstream_tries/6",
+          "source": "src/http/modules/ngx_http_memcached_module.c",
+          "line": 112,
+          "setter": "ngx_conf_set_num_slot",
+          "field_offset": "offsetof(ngx_http_memcached_loc_conf_t, upstream.next_upstream_tries)",
+          "contexts": [
+            "NGX_HTTP_MAIN_CONF",
+            "NGX_HTTP_SRV_CONF",
+            "NGX_HTTP_LOC_CONF"
+          ]
+        }
+      ]
+    },
+    "temporary_files": {
+      "proxy": [
+        {
+          "registration": "oss/src/http/modules/ngx_http_proxy_module.c/ngx_http_proxy_module/proxy_max_temp_file_size/33",
+          "source": "src/http/modules/ngx_http_proxy_module.c",
+          "line": 543,
+          "setter": "ngx_conf_set_size_slot",
+          "field_offset": "offsetof(ngx_http_proxy_loc_conf_t, upstream.max_temp_file_size_conf)",
+          "contexts": [
+            "NGX_HTTP_MAIN_CONF",
+            "NGX_HTTP_SRV_CONF",
+            "NGX_HTTP_LOC_CONF"
+          ]
+        },
+        {
+          "registration": "oss/src/http/modules/ngx_http_proxy_module.c/ngx_http_proxy_module/proxy_temp_file_write_size/68",
+          "source": "src/http/modules/ngx_http_proxy_module.c",
+          "line": 550,
+          "setter": "ngx_conf_set_size_slot",
+          "field_offset": "offsetof(ngx_http_proxy_loc_conf_t, upstream.temp_file_write_size_conf)",
+          "contexts": [
+            "NGX_HTTP_MAIN_CONF",
+            "NGX_HTTP_SRV_CONF",
+            "NGX_HTTP_LOC_CONF"
+          ]
+        },
+        {
+          "registration": "oss/src/http/modules/ngx_http_proxy_module.c/ngx_http_proxy_module/proxy_temp_path/69",
+          "source": "src/http/modules/ngx_http_proxy_module.c",
+          "line": 536,
+          "setter": "ngx_conf_set_path_slot",
+          "field_offset": "offsetof(ngx_http_proxy_loc_conf_t, upstream.temp_path)",
+          "contexts": [
+            "NGX_HTTP_MAIN_CONF",
+            "NGX_HTTP_SRV_CONF",
+            "NGX_HTTP_LOC_CONF"
+          ]
+        }
+      ],
+      "fastcgi": [
+        {
+          "registration": "oss/src/http/modules/ngx_http_fastcgi_module.c/ngx_http_fastcgi_module/fastcgi_max_temp_file_size/29",
+          "source": "src/http/modules/ngx_http_fastcgi_module.c",
+          "line": 499,
+          "setter": "ngx_conf_set_size_slot",
+          "field_offset": "offsetof(ngx_http_fastcgi_loc_conf_t, upstream.max_temp_file_size_conf)",
+          "contexts": [
+            "NGX_HTTP_MAIN_CONF",
+            "NGX_HTTP_SRV_CONF",
+            "NGX_HTTP_LOC_CONF"
+          ]
+        },
+        {
+          "registration": "oss/src/http/modules/ngx_http_fastcgi_module.c/ngx_http_fastcgi_module/fastcgi_temp_file_write_size/47",
+          "source": "src/http/modules/ngx_http_fastcgi_module.c",
+          "line": 506,
+          "setter": "ngx_conf_set_size_slot",
+          "field_offset": "offsetof(ngx_http_fastcgi_loc_conf_t, upstream.temp_file_write_size_conf)",
+          "contexts": [
+            "NGX_HTTP_MAIN_CONF",
+            "NGX_HTTP_SRV_CONF",
+            "NGX_HTTP_LOC_CONF"
+          ]
+        },
+        {
+          "registration": "oss/src/http/modules/ngx_http_fastcgi_module.c/ngx_http_fastcgi_module/fastcgi_temp_path/48",
+          "source": "src/http/modules/ngx_http_fastcgi_module.c",
+          "line": 492,
+          "setter": "ngx_conf_set_path_slot",
+          "field_offset": "offsetof(ngx_http_fastcgi_loc_conf_t, upstream.temp_path)",
+          "contexts": [
+            "NGX_HTTP_MAIN_CONF",
+            "NGX_HTTP_SRV_CONF",
+            "NGX_HTTP_LOC_CONF"
+          ]
+        }
+      ],
+      "uwsgi": [
+        {
+          "registration": "oss/src/http/modules/ngx_http_uwsgi_module.c/ngx_http_uwsgi_module/uwsgi_max_temp_file_size/26",
+          "source": "src/http/modules/ngx_http_uwsgi_module.c",
+          "line": 415,
+          "setter": "ngx_conf_set_size_slot",
+          "field_offset": "offsetof(ngx_http_uwsgi_loc_conf_t, upstream.max_temp_file_size_conf)",
+          "contexts": [
+            "NGX_HTTP_MAIN_CONF",
+            "NGX_HTTP_SRV_CONF",
+            "NGX_HTTP_LOC_CONF"
+          ]
+        },
+        {
+          "registration": "oss/src/http/modules/ngx_http_uwsgi_module.c/ngx_http_uwsgi_module/uwsgi_temp_file_write_size/59",
+          "source": "src/http/modules/ngx_http_uwsgi_module.c",
+          "line": 422,
+          "setter": "ngx_conf_set_size_slot",
+          "field_offset": "offsetof(ngx_http_uwsgi_loc_conf_t, upstream.temp_file_write_size_conf)",
+          "contexts": [
+            "NGX_HTTP_MAIN_CONF",
+            "NGX_HTTP_SRV_CONF",
+            "NGX_HTTP_LOC_CONF"
+          ]
+        },
+        {
+          "registration": "oss/src/http/modules/ngx_http_uwsgi_module.c/ngx_http_uwsgi_module/uwsgi_temp_path/60",
+          "source": "src/http/modules/ngx_http_uwsgi_module.c",
+          "line": 408,
+          "setter": "ngx_conf_set_path_slot",
+          "field_offset": "offsetof(ngx_http_uwsgi_loc_conf_t, upstream.temp_path)",
+          "contexts": [
+            "NGX_HTTP_MAIN_CONF",
+            "NGX_HTTP_SRV_CONF",
+            "NGX_HTTP_LOC_CONF"
+          ]
+        }
+      ],
+      "scgi": [
+        {
+          "registration": "oss/src/http/modules/ngx_http_scgi_module.c/ngx_http_scgi_module/scgi_max_temp_file_size/26",
+          "source": "src/http/modules/ngx_http_scgi_module.c",
+          "line": 347,
+          "setter": "ngx_conf_set_size_slot",
+          "field_offset": "offsetof(ngx_http_scgi_loc_conf_t, upstream.max_temp_file_size_conf)",
+          "contexts": [
+            "NGX_HTTP_MAIN_CONF",
+            "NGX_HTTP_SRV_CONF",
+            "NGX_HTTP_LOC_CONF"
+          ]
+        },
+        {
+          "registration": "oss/src/http/modules/ngx_http_scgi_module.c/ngx_http_scgi_module/scgi_temp_file_write_size/42",
+          "source": "src/http/modules/ngx_http_scgi_module.c",
+          "line": 354,
+          "setter": "ngx_conf_set_size_slot",
+          "field_offset": "offsetof(ngx_http_scgi_loc_conf_t, upstream.temp_file_write_size_conf)",
+          "contexts": [
+            "NGX_HTTP_MAIN_CONF",
+            "NGX_HTTP_SRV_CONF",
+            "NGX_HTTP_LOC_CONF"
+          ]
+        },
+        {
+          "registration": "oss/src/http/modules/ngx_http_scgi_module.c/ngx_http_scgi_module/scgi_temp_path/43",
+          "source": "src/http/modules/ngx_http_scgi_module.c",
+          "line": 340,
+          "setter": "ngx_conf_set_path_slot",
+          "field_offset": "offsetof(ngx_http_scgi_loc_conf_t, upstream.temp_path)",
+          "contexts": [
+            "NGX_HTTP_MAIN_CONF",
+            "NGX_HTTP_SRV_CONF",
+            "NGX_HTTP_LOC_CONF"
+          ]
+        }
+      ],
+      "grpc": [],
+      "memcached": []
+    },
+    "cache": {
+      "proxy": [
+        {
+          "registration": "oss/src/http/modules/ngx_http_proxy_module.c/ngx_http_proxy_module/proxy_cache/5",
+          "source": "src/http/modules/ngx_http_proxy_module.c",
+          "line": 422,
+          "setter": "ngx_http_proxy_cache",
+          "field_offset": "0",
+          "contexts": [
+            "NGX_HTTP_MAIN_CONF",
+            "NGX_HTTP_SRV_CONF",
+            "NGX_HTTP_LOC_CONF"
+          ]
+        },
+        {
+          "registration": "oss/src/http/modules/ngx_http_proxy_module.c/ngx_http_proxy_module/proxy_cache_background_update/6",
+          "source": "src/http/modules/ngx_http_proxy_module.c",
+          "line": 527,
+          "setter": "ngx_conf_set_flag_slot",
+          "field_offset": "offsetof(ngx_http_proxy_loc_conf_t, upstream.cache_background_update)",
+          "contexts": [
+            "NGX_HTTP_MAIN_CONF",
+            "NGX_HTTP_SRV_CONF",
+            "NGX_HTTP_LOC_CONF"
+          ]
+        },
+        {
+          "registration": "oss/src/http/modules/ngx_http_proxy_module.c/ngx_http_proxy_module/proxy_cache_bypass/7",
+          "source": "src/http/modules/ngx_http_proxy_module.c",
+          "line": 443,
+          "setter": "ngx_http_set_predicate_slot",
+          "field_offset": "offsetof(ngx_http_proxy_loc_conf_t, upstream.cache_bypass)",
+          "contexts": [
+            "NGX_HTTP_MAIN_CONF",
+            "NGX_HTTP_SRV_CONF",
+            "NGX_HTTP_LOC_CONF"
+          ]
+        },
+        {
+          "registration": "oss/src/http/modules/ngx_http_proxy_module.c/ngx_http_proxy_module/proxy_cache_convert_head/8",
+          "source": "src/http/modules/ngx_http_proxy_module.c",
+          "line": 520,
+          "setter": "ngx_conf_set_flag_slot",
+          "field_offset": "offsetof(ngx_http_proxy_loc_conf_t, upstream.cache_convert_head)",
+          "contexts": [
+            "NGX_HTTP_MAIN_CONF",
+            "NGX_HTTP_SRV_CONF",
+            "NGX_HTTP_LOC_CONF"
+          ]
+        },
+        {
+          "registration": "oss/src/http/modules/ngx_http_proxy_module.c/ngx_http_proxy_module/proxy_cache_key/9",
+          "source": "src/http/modules/ngx_http_proxy_module.c",
+          "line": 429,
+          "setter": "ngx_http_proxy_cache_key",
+          "field_offset": "0",
+          "contexts": [
+            "NGX_HTTP_MAIN_CONF",
+            "NGX_HTTP_SRV_CONF",
+            "NGX_HTTP_LOC_CONF"
+          ]
+        },
+        {
+          "registration": "oss/src/http/modules/ngx_http_proxy_module.c/ngx_http_proxy_module/proxy_cache_lock/10",
+          "source": "src/http/modules/ngx_http_proxy_module.c",
+          "line": 492,
+          "setter": "ngx_conf_set_flag_slot",
+          "field_offset": "offsetof(ngx_http_proxy_loc_conf_t, upstream.cache_lock)",
+          "contexts": [
+            "NGX_HTTP_MAIN_CONF",
+            "NGX_HTTP_SRV_CONF",
+            "NGX_HTTP_LOC_CONF"
+          ]
+        },
+        {
+          "registration": "oss/src/http/modules/ngx_http_proxy_module.c/ngx_http_proxy_module/proxy_cache_lock_age/11",
+          "source": "src/http/modules/ngx_http_proxy_module.c",
+          "line": 506,
+          "setter": "ngx_conf_set_msec_slot",
+          "field_offset": "offsetof(ngx_http_proxy_loc_conf_t, upstream.cache_lock_age)",
+          "contexts": [
+            "NGX_HTTP_MAIN_CONF",
+            "NGX_HTTP_SRV_CONF",
+            "NGX_HTTP_LOC_CONF"
+          ]
+        },
+        {
+          "registration": "oss/src/http/modules/ngx_http_proxy_module.c/ngx_http_proxy_module/proxy_cache_lock_timeout/12",
+          "source": "src/http/modules/ngx_http_proxy_module.c",
+          "line": 499,
+          "setter": "ngx_conf_set_msec_slot",
+          "field_offset": "offsetof(ngx_http_proxy_loc_conf_t, upstream.cache_lock_timeout)",
+          "contexts": [
+            "NGX_HTTP_MAIN_CONF",
+            "NGX_HTTP_SRV_CONF",
+            "NGX_HTTP_LOC_CONF"
+          ]
+        },
+        {
+          "registration": "oss/src/http/modules/ngx_http_proxy_module.c/ngx_http_proxy_module/proxy_cache_max_range_offset/13",
+          "source": "src/http/modules/ngx_http_proxy_module.c",
+          "line": 471,
+          "setter": "ngx_conf_set_off_slot",
+          "field_offset": "offsetof(ngx_http_proxy_loc_conf_t, upstream.cache_max_range_offset)",
+          "contexts": [
+            "NGX_HTTP_MAIN_CONF",
+            "NGX_HTTP_SRV_CONF",
+            "NGX_HTTP_LOC_CONF"
+          ]
+        },
+        {
+          "registration": "oss/src/http/modules/ngx_http_proxy_module.c/ngx_http_proxy_module/proxy_cache_methods/14",
+          "source": "src/http/modules/ngx_http_proxy_module.c",
+          "line": 485,
+          "setter": "ngx_conf_set_bitmask_slot",
+          "field_offset": "offsetof(ngx_http_proxy_loc_conf_t, upstream.cache_methods)",
+          "contexts": [
+            "NGX_HTTP_MAIN_CONF",
+            "NGX_HTTP_SRV_CONF",
+            "NGX_HTTP_LOC_CONF"
+          ]
+        },
+        {
+          "registration": "oss/src/http/modules/ngx_http_proxy_module.c/ngx_http_proxy_module/proxy_cache_min_uses/15",
+          "source": "src/http/modules/ngx_http_proxy_module.c",
+          "line": 464,
+          "setter": "ngx_conf_set_num_slot",
+          "field_offset": "offsetof(ngx_http_proxy_loc_conf_t, upstream.cache_min_uses)",
+          "contexts": [
+            "NGX_HTTP_MAIN_CONF",
+            "NGX_HTTP_SRV_CONF",
+            "NGX_HTTP_LOC_CONF"
+          ]
+        },
+        {
+          "registration": "oss/src/http/modules/ngx_http_proxy_module.c/ngx_http_proxy_module/proxy_cache_path/16",
+          "source": "src/http/modules/ngx_http_proxy_module.c",
+          "line": 436,
+          "setter": "ngx_http_file_cache_set_slot",
+          "field_offset": "offsetof(ngx_http_proxy_main_conf_t, caches)",
+          "contexts": [
+            "NGX_HTTP_MAIN_CONF"
+          ]
+        },
+        {
+          "registration": "oss/src/http/modules/ngx_http_proxy_module.c/ngx_http_proxy_module/proxy_cache_revalidate/17",
+          "source": "src/http/modules/ngx_http_proxy_module.c",
+          "line": 513,
+          "setter": "ngx_conf_set_flag_slot",
+          "field_offset": "offsetof(ngx_http_proxy_loc_conf_t, upstream.cache_revalidate)",
+          "contexts": [
+            "NGX_HTTP_MAIN_CONF",
+            "NGX_HTTP_SRV_CONF",
+            "NGX_HTTP_LOC_CONF"
+          ]
+        },
+        {
+          "registration": "oss/src/http/modules/ngx_http_proxy_module.c/ngx_http_proxy_module/proxy_cache_use_stale/18",
+          "source": "src/http/modules/ngx_http_proxy_module.c",
+          "line": 478,
+          "setter": "ngx_conf_set_bitmask_slot",
+          "field_offset": "offsetof(ngx_http_proxy_loc_conf_t, upstream.cache_use_stale)",
+          "contexts": [
+            "NGX_HTTP_MAIN_CONF",
+            "NGX_HTTP_SRV_CONF",
+            "NGX_HTTP_LOC_CONF"
+          ]
+        },
+        {
+          "registration": "oss/src/http/modules/ngx_http_proxy_module.c/ngx_http_proxy_module/proxy_cache_valid/19",
+          "source": "src/http/modules/ngx_http_proxy_module.c",
+          "line": 457,
+          "setter": "ngx_http_file_cache_valid_set_slot",
+          "field_offset": "offsetof(ngx_http_proxy_loc_conf_t, upstream.cache_valid)",
+          "contexts": [
+            "NGX_HTTP_MAIN_CONF",
+            "NGX_HTTP_SRV_CONF",
+            "NGX_HTTP_LOC_CONF"
+          ]
+        },
+        {
+          "registration": "oss/src/http/modules/ngx_http_proxy_module.c/ngx_http_proxy_module/proxy_store/66",
+          "source": "src/http/modules/ngx_http_proxy_module.c",
+          "line": 245,
+          "setter": "ngx_http_proxy_store",
+          "field_offset": "0",
+          "contexts": [
+            "NGX_HTTP_MAIN_CONF",
+            "NGX_HTTP_SRV_CONF",
+            "NGX_HTTP_LOC_CONF"
+          ]
+        },
+        {
+          "registration": "oss/src/http/modules/ngx_http_proxy_module.c/ngx_http_proxy_module/proxy_store_access/67",
+          "source": "src/http/modules/ngx_http_proxy_module.c",
+          "line": 252,
+          "setter": "ngx_conf_set_access_slot",
+          "field_offset": "offsetof(ngx_http_proxy_loc_conf_t, upstream.store_access)",
+          "contexts": [
+            "NGX_HTTP_MAIN_CONF",
+            "NGX_HTTP_SRV_CONF",
+            "NGX_HTTP_LOC_CONF"
+          ]
+        }
+      ],
+      "fastcgi": [
+        {
+          "registration": "oss/src/http/modules/ngx_http_fastcgi_module.c/ngx_http_fastcgi_module/fastcgi_cache/5",
+          "source": "src/http/modules/ngx_http_fastcgi_module.c",
+          "line": 385,
+          "setter": "ngx_http_fastcgi_cache",
+          "field_offset": "0",
+          "contexts": [
+            "NGX_HTTP_MAIN_CONF",
+            "NGX_HTTP_SRV_CONF",
+            "NGX_HTTP_LOC_CONF"
+          ]
+        },
+        {
+          "registration": "oss/src/http/modules/ngx_http_fastcgi_module.c/ngx_http_fastcgi_module/fastcgi_cache_background_update/6",
+          "source": "src/http/modules/ngx_http_fastcgi_module.c",
+          "line": 483,
+          "setter": "ngx_conf_set_flag_slot",
+          "field_offset": "offsetof(ngx_http_fastcgi_loc_conf_t, upstream.cache_background_update)",
+          "contexts": [
+            "NGX_HTTP_MAIN_CONF",
+            "NGX_HTTP_SRV_CONF",
+            "NGX_HTTP_LOC_CONF"
+          ]
+        },
+        {
+          "registration": "oss/src/http/modules/ngx_http_fastcgi_module.c/ngx_http_fastcgi_module/fastcgi_cache_bypass/7",
+          "source": "src/http/modules/ngx_http_fastcgi_module.c",
+          "line": 406,
+          "setter": "ngx_http_set_predicate_slot",
+          "field_offset": "offsetof(ngx_http_fastcgi_loc_conf_t, upstream.cache_bypass)",
+          "contexts": [
+            "NGX_HTTP_MAIN_CONF",
+            "NGX_HTTP_SRV_CONF",
+            "NGX_HTTP_LOC_CONF"
+          ]
+        },
+        {
+          "registration": "oss/src/http/modules/ngx_http_fastcgi_module.c/ngx_http_fastcgi_module/fastcgi_cache_key/8",
+          "source": "src/http/modules/ngx_http_fastcgi_module.c",
+          "line": 392,
+          "setter": "ngx_http_fastcgi_cache_key",
+          "field_offset": "0",
+          "contexts": [
+            "NGX_HTTP_MAIN_CONF",
+            "NGX_HTTP_SRV_CONF",
+            "NGX_HTTP_LOC_CONF"
+          ]
+        },
+        {
+          "registration": "oss/src/http/modules/ngx_http_fastcgi_module.c/ngx_http_fastcgi_module/fastcgi_cache_lock/9",
+          "source": "src/http/modules/ngx_http_fastcgi_module.c",
+          "line": 455,
+          "setter": "ngx_conf_set_flag_slot",
+          "field_offset": "offsetof(ngx_http_fastcgi_loc_conf_t, upstream.cache_lock)",
+          "contexts": [
+            "NGX_HTTP_MAIN_CONF",
+            "NGX_HTTP_SRV_CONF",
+            "NGX_HTTP_LOC_CONF"
+          ]
+        },
+        {
+          "registration": "oss/src/http/modules/ngx_http_fastcgi_module.c/ngx_http_fastcgi_module/fastcgi_cache_lock_age/10",
+          "source": "src/http/modules/ngx_http_fastcgi_module.c",
+          "line": 469,
+          "setter": "ngx_conf_set_msec_slot",
+          "field_offset": "offsetof(ngx_http_fastcgi_loc_conf_t, upstream.cache_lock_age)",
+          "contexts": [
+            "NGX_HTTP_MAIN_CONF",
+            "NGX_HTTP_SRV_CONF",
+            "NGX_HTTP_LOC_CONF"
+          ]
+        },
+        {
+          "registration": "oss/src/http/modules/ngx_http_fastcgi_module.c/ngx_http_fastcgi_module/fastcgi_cache_lock_timeout/11",
+          "source": "src/http/modules/ngx_http_fastcgi_module.c",
+          "line": 462,
+          "setter": "ngx_conf_set_msec_slot",
+          "field_offset": "offsetof(ngx_http_fastcgi_loc_conf_t, upstream.cache_lock_timeout)",
+          "contexts": [
+            "NGX_HTTP_MAIN_CONF",
+            "NGX_HTTP_SRV_CONF",
+            "NGX_HTTP_LOC_CONF"
+          ]
+        },
+        {
+          "registration": "oss/src/http/modules/ngx_http_fastcgi_module.c/ngx_http_fastcgi_module/fastcgi_cache_max_range_offset/12",
+          "source": "src/http/modules/ngx_http_fastcgi_module.c",
+          "line": 434,
+          "setter": "ngx_conf_set_off_slot",
+          "field_offset": "offsetof(ngx_http_fastcgi_loc_conf_t, upstream.cache_max_range_offset)",
+          "contexts": [
+            "NGX_HTTP_MAIN_CONF",
+            "NGX_HTTP_SRV_CONF",
+            "NGX_HTTP_LOC_CONF"
+          ]
+        },
+        {
+          "registration": "oss/src/http/modules/ngx_http_fastcgi_module.c/ngx_http_fastcgi_module/fastcgi_cache_methods/13",
+          "source": "src/http/modules/ngx_http_fastcgi_module.c",
+          "line": 448,
+          "setter": "ngx_conf_set_bitmask_slot",
+          "field_offset": "offsetof(ngx_http_fastcgi_loc_conf_t, upstream.cache_methods)",
+          "contexts": [
+            "NGX_HTTP_MAIN_CONF",
+            "NGX_HTTP_SRV_CONF",
+            "NGX_HTTP_LOC_CONF"
+          ]
+        },
+        {
+          "registration": "oss/src/http/modules/ngx_http_fastcgi_module.c/ngx_http_fastcgi_module/fastcgi_cache_min_uses/14",
+          "source": "src/http/modules/ngx_http_fastcgi_module.c",
+          "line": 427,
+          "setter": "ngx_conf_set_num_slot",
+          "field_offset": "offsetof(ngx_http_fastcgi_loc_conf_t, upstream.cache_min_uses)",
+          "contexts": [
+            "NGX_HTTP_MAIN_CONF",
+            "NGX_HTTP_SRV_CONF",
+            "NGX_HTTP_LOC_CONF"
+          ]
+        },
+        {
+          "registration": "oss/src/http/modules/ngx_http_fastcgi_module.c/ngx_http_fastcgi_module/fastcgi_cache_path/15",
+          "source": "src/http/modules/ngx_http_fastcgi_module.c",
+          "line": 399,
+          "setter": "ngx_http_file_cache_set_slot",
+          "field_offset": "offsetof(ngx_http_fastcgi_main_conf_t, caches)",
+          "contexts": [
+            "NGX_HTTP_MAIN_CONF"
+          ]
+        },
+        {
+          "registration": "oss/src/http/modules/ngx_http_fastcgi_module.c/ngx_http_fastcgi_module/fastcgi_cache_revalidate/16",
+          "source": "src/http/modules/ngx_http_fastcgi_module.c",
+          "line": 476,
+          "setter": "ngx_conf_set_flag_slot",
+          "field_offset": "offsetof(ngx_http_fastcgi_loc_conf_t, upstream.cache_revalidate)",
+          "contexts": [
+            "NGX_HTTP_MAIN_CONF",
+            "NGX_HTTP_SRV_CONF",
+            "NGX_HTTP_LOC_CONF"
+          ]
+        },
+        {
+          "registration": "oss/src/http/modules/ngx_http_fastcgi_module.c/ngx_http_fastcgi_module/fastcgi_cache_use_stale/17",
+          "source": "src/http/modules/ngx_http_fastcgi_module.c",
+          "line": 441,
+          "setter": "ngx_conf_set_bitmask_slot",
+          "field_offset": "offsetof(ngx_http_fastcgi_loc_conf_t, upstream.cache_use_stale)",
+          "contexts": [
+            "NGX_HTTP_MAIN_CONF",
+            "NGX_HTTP_SRV_CONF",
+            "NGX_HTTP_LOC_CONF"
+          ]
+        },
+        {
+          "registration": "oss/src/http/modules/ngx_http_fastcgi_module.c/ngx_http_fastcgi_module/fastcgi_cache_valid/18",
+          "source": "src/http/modules/ngx_http_fastcgi_module.c",
+          "line": 420,
+          "setter": "ngx_http_file_cache_valid_set_slot",
+          "field_offset": "offsetof(ngx_http_fastcgi_loc_conf_t, upstream.cache_valid)",
+          "contexts": [
+            "NGX_HTTP_MAIN_CONF",
+            "NGX_HTTP_SRV_CONF",
+            "NGX_HTTP_LOC_CONF"
+          ]
+        },
+        {
+          "registration": "oss/src/http/modules/ngx_http_fastcgi_module.c/ngx_http_fastcgi_module/fastcgi_store/45",
+          "source": "src/http/modules/ngx_http_fastcgi_module.c",
+          "line": 250,
+          "setter": "ngx_http_fastcgi_store",
+          "field_offset": "0",
+          "contexts": [
+            "NGX_HTTP_MAIN_CONF",
+            "NGX_HTTP_SRV_CONF",
+            "NGX_HTTP_LOC_CONF"
+          ]
+        },
+        {
+          "registration": "oss/src/http/modules/ngx_http_fastcgi_module.c/ngx_http_fastcgi_module/fastcgi_store_access/46",
+          "source": "src/http/modules/ngx_http_fastcgi_module.c",
+          "line": 257,
+          "setter": "ngx_conf_set_access_slot",
+          "field_offset": "offsetof(ngx_http_fastcgi_loc_conf_t, upstream.store_access)",
+          "contexts": [
+            "NGX_HTTP_MAIN_CONF",
+            "NGX_HTTP_SRV_CONF",
+            "NGX_HTTP_LOC_CONF"
+          ]
+        }
+      ],
+      "uwsgi": [
+        {
+          "registration": "oss/src/http/modules/ngx_http_uwsgi_module.c/ngx_http_uwsgi_module/uwsgi_cache/5",
+          "source": "src/http/modules/ngx_http_uwsgi_module.c",
+          "line": 301,
+          "setter": "ngx_http_uwsgi_cache",
+          "field_offset": "0",
+          "contexts": [
+            "NGX_HTTP_MAIN_CONF",
+            "NGX_HTTP_SRV_CONF",
+            "NGX_HTTP_LOC_CONF"
+          ]
+        },
+        {
+          "registration": "oss/src/http/modules/ngx_http_uwsgi_module.c/ngx_http_uwsgi_module/uwsgi_cache_background_update/6",
+          "source": "src/http/modules/ngx_http_uwsgi_module.c",
+          "line": 399,
+          "setter": "ngx_conf_set_flag_slot",
+          "field_offset": "offsetof(ngx_http_uwsgi_loc_conf_t, upstream.cache_background_update)",
+          "contexts": [
+            "NGX_HTTP_MAIN_CONF",
+            "NGX_HTTP_SRV_CONF",
+            "NGX_HTTP_LOC_CONF"
+          ]
+        },
+        {
+          "registration": "oss/src/http/modules/ngx_http_uwsgi_module.c/ngx_http_uwsgi_module/uwsgi_cache_bypass/7",
+          "source": "src/http/modules/ngx_http_uwsgi_module.c",
+          "line": 322,
+          "setter": "ngx_http_set_predicate_slot",
+          "field_offset": "offsetof(ngx_http_uwsgi_loc_conf_t, upstream.cache_bypass)",
+          "contexts": [
+            "NGX_HTTP_MAIN_CONF",
+            "NGX_HTTP_SRV_CONF",
+            "NGX_HTTP_LOC_CONF"
+          ]
+        },
+        {
+          "registration": "oss/src/http/modules/ngx_http_uwsgi_module.c/ngx_http_uwsgi_module/uwsgi_cache_key/8",
+          "source": "src/http/modules/ngx_http_uwsgi_module.c",
+          "line": 308,
+          "setter": "ngx_http_uwsgi_cache_key",
+          "field_offset": "0",
+          "contexts": [
+            "NGX_HTTP_MAIN_CONF",
+            "NGX_HTTP_SRV_CONF",
+            "NGX_HTTP_LOC_CONF"
+          ]
+        },
+        {
+          "registration": "oss/src/http/modules/ngx_http_uwsgi_module.c/ngx_http_uwsgi_module/uwsgi_cache_lock/9",
+          "source": "src/http/modules/ngx_http_uwsgi_module.c",
+          "line": 371,
+          "setter": "ngx_conf_set_flag_slot",
+          "field_offset": "offsetof(ngx_http_uwsgi_loc_conf_t, upstream.cache_lock)",
+          "contexts": [
+            "NGX_HTTP_MAIN_CONF",
+            "NGX_HTTP_SRV_CONF",
+            "NGX_HTTP_LOC_CONF"
+          ]
+        },
+        {
+          "registration": "oss/src/http/modules/ngx_http_uwsgi_module.c/ngx_http_uwsgi_module/uwsgi_cache_lock_age/10",
+          "source": "src/http/modules/ngx_http_uwsgi_module.c",
+          "line": 385,
+          "setter": "ngx_conf_set_msec_slot",
+          "field_offset": "offsetof(ngx_http_uwsgi_loc_conf_t, upstream.cache_lock_age)",
+          "contexts": [
+            "NGX_HTTP_MAIN_CONF",
+            "NGX_HTTP_SRV_CONF",
+            "NGX_HTTP_LOC_CONF"
+          ]
+        },
+        {
+          "registration": "oss/src/http/modules/ngx_http_uwsgi_module.c/ngx_http_uwsgi_module/uwsgi_cache_lock_timeout/11",
+          "source": "src/http/modules/ngx_http_uwsgi_module.c",
+          "line": 378,
+          "setter": "ngx_conf_set_msec_slot",
+          "field_offset": "offsetof(ngx_http_uwsgi_loc_conf_t, upstream.cache_lock_timeout)",
+          "contexts": [
+            "NGX_HTTP_MAIN_CONF",
+            "NGX_HTTP_SRV_CONF",
+            "NGX_HTTP_LOC_CONF"
+          ]
+        },
+        {
+          "registration": "oss/src/http/modules/ngx_http_uwsgi_module.c/ngx_http_uwsgi_module/uwsgi_cache_max_range_offset/12",
+          "source": "src/http/modules/ngx_http_uwsgi_module.c",
+          "line": 350,
+          "setter": "ngx_conf_set_off_slot",
+          "field_offset": "offsetof(ngx_http_uwsgi_loc_conf_t, upstream.cache_max_range_offset)",
+          "contexts": [
+            "NGX_HTTP_MAIN_CONF",
+            "NGX_HTTP_SRV_CONF",
+            "NGX_HTTP_LOC_CONF"
+          ]
+        },
+        {
+          "registration": "oss/src/http/modules/ngx_http_uwsgi_module.c/ngx_http_uwsgi_module/uwsgi_cache_methods/13",
+          "source": "src/http/modules/ngx_http_uwsgi_module.c",
+          "line": 364,
+          "setter": "ngx_conf_set_bitmask_slot",
+          "field_offset": "offsetof(ngx_http_uwsgi_loc_conf_t, upstream.cache_methods)",
+          "contexts": [
+            "NGX_HTTP_MAIN_CONF",
+            "NGX_HTTP_SRV_CONF",
+            "NGX_HTTP_LOC_CONF"
+          ]
+        },
+        {
+          "registration": "oss/src/http/modules/ngx_http_uwsgi_module.c/ngx_http_uwsgi_module/uwsgi_cache_min_uses/14",
+          "source": "src/http/modules/ngx_http_uwsgi_module.c",
+          "line": 343,
+          "setter": "ngx_conf_set_num_slot",
+          "field_offset": "offsetof(ngx_http_uwsgi_loc_conf_t, upstream.cache_min_uses)",
+          "contexts": [
+            "NGX_HTTP_MAIN_CONF",
+            "NGX_HTTP_SRV_CONF",
+            "NGX_HTTP_LOC_CONF"
+          ]
+        },
+        {
+          "registration": "oss/src/http/modules/ngx_http_uwsgi_module.c/ngx_http_uwsgi_module/uwsgi_cache_path/15",
+          "source": "src/http/modules/ngx_http_uwsgi_module.c",
+          "line": 315,
+          "setter": "ngx_http_file_cache_set_slot",
+          "field_offset": "offsetof(ngx_http_uwsgi_main_conf_t, caches)",
+          "contexts": [
+            "NGX_HTTP_MAIN_CONF"
+          ]
+        },
+        {
+          "registration": "oss/src/http/modules/ngx_http_uwsgi_module.c/ngx_http_uwsgi_module/uwsgi_cache_revalidate/16",
+          "source": "src/http/modules/ngx_http_uwsgi_module.c",
+          "line": 392,
+          "setter": "ngx_conf_set_flag_slot",
+          "field_offset": "offsetof(ngx_http_uwsgi_loc_conf_t, upstream.cache_revalidate)",
+          "contexts": [
+            "NGX_HTTP_MAIN_CONF",
+            "NGX_HTTP_SRV_CONF",
+            "NGX_HTTP_LOC_CONF"
+          ]
+        },
+        {
+          "registration": "oss/src/http/modules/ngx_http_uwsgi_module.c/ngx_http_uwsgi_module/uwsgi_cache_use_stale/17",
+          "source": "src/http/modules/ngx_http_uwsgi_module.c",
+          "line": 357,
+          "setter": "ngx_conf_set_bitmask_slot",
+          "field_offset": "offsetof(ngx_http_uwsgi_loc_conf_t, upstream.cache_use_stale)",
+          "contexts": [
+            "NGX_HTTP_MAIN_CONF",
+            "NGX_HTTP_SRV_CONF",
+            "NGX_HTTP_LOC_CONF"
+          ]
+        },
+        {
+          "registration": "oss/src/http/modules/ngx_http_uwsgi_module.c/ngx_http_uwsgi_module/uwsgi_cache_valid/18",
+          "source": "src/http/modules/ngx_http_uwsgi_module.c",
+          "line": 336,
+          "setter": "ngx_http_file_cache_valid_set_slot",
+          "field_offset": "offsetof(ngx_http_uwsgi_loc_conf_t, upstream.cache_valid)",
+          "contexts": [
+            "NGX_HTTP_MAIN_CONF",
+            "NGX_HTTP_SRV_CONF",
+            "NGX_HTTP_LOC_CONF"
+          ]
+        },
+        {
+          "registration": "oss/src/http/modules/ngx_http_uwsgi_module.c/ngx_http_uwsgi_module/uwsgi_store/56",
+          "source": "src/http/modules/ngx_http_uwsgi_module.c",
+          "line": 173,
+          "setter": "ngx_http_uwsgi_store",
+          "field_offset": "0",
+          "contexts": [
+            "NGX_HTTP_MAIN_CONF",
+            "NGX_HTTP_SRV_CONF",
+            "NGX_HTTP_LOC_CONF"
+          ]
+        },
+        {
+          "registration": "oss/src/http/modules/ngx_http_uwsgi_module.c/ngx_http_uwsgi_module/uwsgi_store_access/57",
+          "source": "src/http/modules/ngx_http_uwsgi_module.c",
+          "line": 180,
+          "setter": "ngx_conf_set_access_slot",
+          "field_offset": "offsetof(ngx_http_uwsgi_loc_conf_t, upstream.store_access)",
+          "contexts": [
+            "NGX_HTTP_MAIN_CONF",
+            "NGX_HTTP_SRV_CONF",
+            "NGX_HTTP_LOC_CONF"
+          ]
+        }
+      ],
+      "scgi": [
+        {
+          "registration": "oss/src/http/modules/ngx_http_scgi_module.c/ngx_http_scgi_module/scgi_cache/5",
+          "source": "src/http/modules/ngx_http_scgi_module.c",
+          "line": 233,
+          "setter": "ngx_http_scgi_cache",
+          "field_offset": "0",
+          "contexts": [
+            "NGX_HTTP_MAIN_CONF",
+            "NGX_HTTP_SRV_CONF",
+            "NGX_HTTP_LOC_CONF"
+          ]
+        },
+        {
+          "registration": "oss/src/http/modules/ngx_http_scgi_module.c/ngx_http_scgi_module/scgi_cache_background_update/6",
+          "source": "src/http/modules/ngx_http_scgi_module.c",
+          "line": 331,
+          "setter": "ngx_conf_set_flag_slot",
+          "field_offset": "offsetof(ngx_http_scgi_loc_conf_t, upstream.cache_background_update)",
+          "contexts": [
+            "NGX_HTTP_MAIN_CONF",
+            "NGX_HTTP_SRV_CONF",
+            "NGX_HTTP_LOC_CONF"
+          ]
+        },
+        {
+          "registration": "oss/src/http/modules/ngx_http_scgi_module.c/ngx_http_scgi_module/scgi_cache_bypass/7",
+          "source": "src/http/modules/ngx_http_scgi_module.c",
+          "line": 254,
+          "setter": "ngx_http_set_predicate_slot",
+          "field_offset": "offsetof(ngx_http_scgi_loc_conf_t, upstream.cache_bypass)",
+          "contexts": [
+            "NGX_HTTP_MAIN_CONF",
+            "NGX_HTTP_SRV_CONF",
+            "NGX_HTTP_LOC_CONF"
+          ]
+        },
+        {
+          "registration": "oss/src/http/modules/ngx_http_scgi_module.c/ngx_http_scgi_module/scgi_cache_key/8",
+          "source": "src/http/modules/ngx_http_scgi_module.c",
+          "line": 240,
+          "setter": "ngx_http_scgi_cache_key",
+          "field_offset": "0",
+          "contexts": [
+            "NGX_HTTP_MAIN_CONF",
+            "NGX_HTTP_SRV_CONF",
+            "NGX_HTTP_LOC_CONF"
+          ]
+        },
+        {
+          "registration": "oss/src/http/modules/ngx_http_scgi_module.c/ngx_http_scgi_module/scgi_cache_lock/9",
+          "source": "src/http/modules/ngx_http_scgi_module.c",
+          "line": 303,
+          "setter": "ngx_conf_set_flag_slot",
+          "field_offset": "offsetof(ngx_http_scgi_loc_conf_t, upstream.cache_lock)",
+          "contexts": [
+            "NGX_HTTP_MAIN_CONF",
+            "NGX_HTTP_SRV_CONF",
+            "NGX_HTTP_LOC_CONF"
+          ]
+        },
+        {
+          "registration": "oss/src/http/modules/ngx_http_scgi_module.c/ngx_http_scgi_module/scgi_cache_lock_age/10",
+          "source": "src/http/modules/ngx_http_scgi_module.c",
+          "line": 317,
+          "setter": "ngx_conf_set_msec_slot",
+          "field_offset": "offsetof(ngx_http_scgi_loc_conf_t, upstream.cache_lock_age)",
+          "contexts": [
+            "NGX_HTTP_MAIN_CONF",
+            "NGX_HTTP_SRV_CONF",
+            "NGX_HTTP_LOC_CONF"
+          ]
+        },
+        {
+          "registration": "oss/src/http/modules/ngx_http_scgi_module.c/ngx_http_scgi_module/scgi_cache_lock_timeout/11",
+          "source": "src/http/modules/ngx_http_scgi_module.c",
+          "line": 310,
+          "setter": "ngx_conf_set_msec_slot",
+          "field_offset": "offsetof(ngx_http_scgi_loc_conf_t, upstream.cache_lock_timeout)",
+          "contexts": [
+            "NGX_HTTP_MAIN_CONF",
+            "NGX_HTTP_SRV_CONF",
+            "NGX_HTTP_LOC_CONF"
+          ]
+        },
+        {
+          "registration": "oss/src/http/modules/ngx_http_scgi_module.c/ngx_http_scgi_module/scgi_cache_max_range_offset/12",
+          "source": "src/http/modules/ngx_http_scgi_module.c",
+          "line": 282,
+          "setter": "ngx_conf_set_off_slot",
+          "field_offset": "offsetof(ngx_http_scgi_loc_conf_t, upstream.cache_max_range_offset)",
+          "contexts": [
+            "NGX_HTTP_MAIN_CONF",
+            "NGX_HTTP_SRV_CONF",
+            "NGX_HTTP_LOC_CONF"
+          ]
+        },
+        {
+          "registration": "oss/src/http/modules/ngx_http_scgi_module.c/ngx_http_scgi_module/scgi_cache_methods/13",
+          "source": "src/http/modules/ngx_http_scgi_module.c",
+          "line": 296,
+          "setter": "ngx_conf_set_bitmask_slot",
+          "field_offset": "offsetof(ngx_http_scgi_loc_conf_t, upstream.cache_methods)",
+          "contexts": [
+            "NGX_HTTP_MAIN_CONF",
+            "NGX_HTTP_SRV_CONF",
+            "NGX_HTTP_LOC_CONF"
+          ]
+        },
+        {
+          "registration": "oss/src/http/modules/ngx_http_scgi_module.c/ngx_http_scgi_module/scgi_cache_min_uses/14",
+          "source": "src/http/modules/ngx_http_scgi_module.c",
+          "line": 275,
+          "setter": "ngx_conf_set_num_slot",
+          "field_offset": "offsetof(ngx_http_scgi_loc_conf_t, upstream.cache_min_uses)",
+          "contexts": [
+            "NGX_HTTP_MAIN_CONF",
+            "NGX_HTTP_SRV_CONF",
+            "NGX_HTTP_LOC_CONF"
+          ]
+        },
+        {
+          "registration": "oss/src/http/modules/ngx_http_scgi_module.c/ngx_http_scgi_module/scgi_cache_path/15",
+          "source": "src/http/modules/ngx_http_scgi_module.c",
+          "line": 247,
+          "setter": "ngx_http_file_cache_set_slot",
+          "field_offset": "offsetof(ngx_http_scgi_main_conf_t, caches)",
+          "contexts": [
+            "NGX_HTTP_MAIN_CONF"
+          ]
+        },
+        {
+          "registration": "oss/src/http/modules/ngx_http_scgi_module.c/ngx_http_scgi_module/scgi_cache_revalidate/16",
+          "source": "src/http/modules/ngx_http_scgi_module.c",
+          "line": 324,
+          "setter": "ngx_conf_set_flag_slot",
+          "field_offset": "offsetof(ngx_http_scgi_loc_conf_t, upstream.cache_revalidate)",
+          "contexts": [
+            "NGX_HTTP_MAIN_CONF",
+            "NGX_HTTP_SRV_CONF",
+            "NGX_HTTP_LOC_CONF"
+          ]
+        },
+        {
+          "registration": "oss/src/http/modules/ngx_http_scgi_module.c/ngx_http_scgi_module/scgi_cache_use_stale/17",
+          "source": "src/http/modules/ngx_http_scgi_module.c",
+          "line": 289,
+          "setter": "ngx_conf_set_bitmask_slot",
+          "field_offset": "offsetof(ngx_http_scgi_loc_conf_t, upstream.cache_use_stale)",
+          "contexts": [
+            "NGX_HTTP_MAIN_CONF",
+            "NGX_HTTP_SRV_CONF",
+            "NGX_HTTP_LOC_CONF"
+          ]
+        },
+        {
+          "registration": "oss/src/http/modules/ngx_http_scgi_module.c/ngx_http_scgi_module/scgi_cache_valid/18",
+          "source": "src/http/modules/ngx_http_scgi_module.c",
+          "line": 268,
+          "setter": "ngx_http_file_cache_valid_set_slot",
+          "field_offset": "offsetof(ngx_http_scgi_loc_conf_t, upstream.cache_valid)",
+          "contexts": [
+            "NGX_HTTP_MAIN_CONF",
+            "NGX_HTTP_SRV_CONF",
+            "NGX_HTTP_LOC_CONF"
+          ]
+        },
+        {
+          "registration": "oss/src/http/modules/ngx_http_scgi_module.c/ngx_http_scgi_module/scgi_store/40",
+          "source": "src/http/modules/ngx_http_scgi_module.c",
+          "line": 105,
+          "setter": "ngx_http_scgi_store",
+          "field_offset": "0",
+          "contexts": [
+            "NGX_HTTP_MAIN_CONF",
+            "NGX_HTTP_SRV_CONF",
+            "NGX_HTTP_LOC_CONF"
+          ]
+        },
+        {
+          "registration": "oss/src/http/modules/ngx_http_scgi_module.c/ngx_http_scgi_module/scgi_store_access/41",
+          "source": "src/http/modules/ngx_http_scgi_module.c",
+          "line": 112,
+          "setter": "ngx_conf_set_access_slot",
+          "field_offset": "offsetof(ngx_http_scgi_loc_conf_t, upstream.store_access)",
+          "contexts": [
+            "NGX_HTTP_MAIN_CONF",
+            "NGX_HTTP_SRV_CONF",
+            "NGX_HTTP_LOC_CONF"
+          ]
+        }
+      ],
+      "grpc": [],
+      "memcached": []
+    },
+    "identity": {
+      "proxy": [
+        {
+          "registration": "oss/src/http/modules/ngx_http_proxy_module.c/ngx_http_proxy_module/proxy_bind/0",
+          "source": "src/http/modules/ngx_http_proxy_module.c",
+          "line": 280,
+          "setter": "ngx_http_upstream_bind_set_slot",
+          "field_offset": "offsetof(ngx_http_proxy_loc_conf_t, upstream.local)",
+          "contexts": [
+            "NGX_HTTP_MAIN_CONF",
+            "NGX_HTTP_SRV_CONF",
+            "NGX_HTTP_LOC_CONF"
+          ]
+        },
+        {
+          "registration": "oss/src/http/modules/ngx_http_proxy_module.c/ngx_http_proxy_module/proxy_pass/39",
+          "source": "src/http/modules/ngx_http_proxy_module.c",
+          "line": 210,
+          "setter": "ngx_http_proxy_pass",
+          "field_offset": "0",
+          "contexts": [
+            "NGX_HTTP_LOC_CONF",
+            "NGX_HTTP_LIF_CONF",
+            "NGX_HTTP_LMT_CONF"
+          ]
+        },
+        {
+          "registration": "oss/src/http/modules/ngx_http_proxy_module.c/ngx_http_proxy_module/proxy_ssl_certificate/52",
+          "source": "src/http/modules/ngx_http_proxy_module.c",
+          "line": 671,
+          "setter": "ngx_http_set_complex_value_zero_slot",
+          "field_offset": "offsetof(ngx_http_proxy_loc_conf_t, upstream.ssl_certificate)",
+          "contexts": [
+            "NGX_HTTP_MAIN_CONF",
+            "NGX_HTTP_SRV_CONF",
+            "NGX_HTTP_LOC_CONF"
+          ]
+        },
+        {
+          "registration": "oss/src/http/modules/ngx_http_proxy_module.c/ngx_http_proxy_module/proxy_ssl_certificate_cache/53",
+          "source": "src/http/modules/ngx_http_proxy_module.c",
+          "line": 685,
+          "setter": "ngx_http_proxy_ssl_certificate_cache",
+          "field_offset": "0",
+          "contexts": [
+            "NGX_HTTP_MAIN_CONF",
+            "NGX_HTTP_SRV_CONF",
+            "NGX_HTTP_LOC_CONF"
+          ]
+        },
+        {
+          "registration": "oss/src/http/modules/ngx_http_proxy_module.c/ngx_http_proxy_module/proxy_ssl_certificate_key/54",
+          "source": "src/http/modules/ngx_http_proxy_module.c",
+          "line": 678,
+          "setter": "ngx_http_set_complex_value_zero_slot",
+          "field_offset": "offsetof(ngx_http_proxy_loc_conf_t, upstream.ssl_certificate_key)",
+          "contexts": [
+            "NGX_HTTP_MAIN_CONF",
+            "NGX_HTTP_SRV_CONF",
+            "NGX_HTTP_LOC_CONF"
+          ]
+        },
+        {
+          "registration": "oss/src/http/modules/ngx_http_proxy_module.c/ngx_http_proxy_module/proxy_ssl_ciphers/55",
+          "source": "src/http/modules/ngx_http_proxy_module.c",
+          "line": 622,
+          "setter": "ngx_conf_set_str_slot",
+          "field_offset": "offsetof(ngx_http_proxy_loc_conf_t, ssl_ciphers)",
+          "contexts": [
+            "NGX_HTTP_MAIN_CONF",
+            "NGX_HTTP_SRV_CONF",
+            "NGX_HTTP_LOC_CONF"
+          ]
+        },
+        {
+          "registration": "oss/src/http/modules/ngx_http_proxy_module.c/ngx_http_proxy_module/proxy_ssl_conf_command/56",
+          "source": "src/http/modules/ngx_http_proxy_module.c",
+          "line": 699,
+          "setter": "ngx_conf_set_keyval_slot",
+          "field_offset": "offsetof(ngx_http_proxy_loc_conf_t, ssl_conf_commands)",
+          "contexts": [
+            "NGX_HTTP_MAIN_CONF",
+            "NGX_HTTP_SRV_CONF",
+            "NGX_HTTP_LOC_CONF"
+          ]
+        },
+        {
+          "registration": "oss/src/http/modules/ngx_http_proxy_module.c/ngx_http_proxy_module/proxy_ssl_crl/57",
+          "source": "src/http/modules/ngx_http_proxy_module.c",
+          "line": 664,
+          "setter": "ngx_conf_set_str_slot",
+          "field_offset": "offsetof(ngx_http_proxy_loc_conf_t, ssl_crl)",
+          "contexts": [
+            "NGX_HTTP_MAIN_CONF",
+            "NGX_HTTP_SRV_CONF",
+            "NGX_HTTP_LOC_CONF"
+          ]
+        },
+        {
+          "registration": "oss/src/http/modules/ngx_http_proxy_module.c/ngx_http_proxy_module/proxy_ssl_name/58",
+          "source": "src/http/modules/ngx_http_proxy_module.c",
+          "line": 629,
+          "setter": "ngx_http_set_complex_value_slot",
+          "field_offset": "offsetof(ngx_http_proxy_loc_conf_t, upstream.ssl_name)",
+          "contexts": [
+            "NGX_HTTP_MAIN_CONF",
+            "NGX_HTTP_SRV_CONF",
+            "NGX_HTTP_LOC_CONF"
+          ]
+        },
+        {
+          "registration": "oss/src/http/modules/ngx_http_proxy_module.c/ngx_http_proxy_module/proxy_ssl_password_file/59",
+          "source": "src/http/modules/ngx_http_proxy_module.c",
+          "line": 692,
+          "setter": "ngx_http_proxy_ssl_password_file",
+          "field_offset": "0",
+          "contexts": [
+            "NGX_HTTP_MAIN_CONF",
+            "NGX_HTTP_SRV_CONF",
+            "NGX_HTTP_LOC_CONF"
+          ]
+        },
+        {
+          "registration": "oss/src/http/modules/ngx_http_proxy_module.c/ngx_http_proxy_module/proxy_ssl_protocols/60",
+          "source": "src/http/modules/ngx_http_proxy_module.c",
+          "line": 615,
+          "setter": "ngx_conf_set_bitmask_slot",
+          "field_offset": "offsetof(ngx_http_proxy_loc_conf_t, ssl_protocols)",
+          "contexts": [
+            "NGX_HTTP_MAIN_CONF",
+            "NGX_HTTP_SRV_CONF",
+            "NGX_HTTP_LOC_CONF"
+          ]
+        },
+        {
+          "registration": "oss/src/http/modules/ngx_http_proxy_module.c/ngx_http_proxy_module/proxy_ssl_server_name/61",
+          "source": "src/http/modules/ngx_http_proxy_module.c",
+          "line": 636,
+          "setter": "ngx_conf_set_flag_slot",
+          "field_offset": "offsetof(ngx_http_proxy_loc_conf_t, upstream.ssl_server_name)",
+          "contexts": [
+            "NGX_HTTP_MAIN_CONF",
+            "NGX_HTTP_SRV_CONF",
+            "NGX_HTTP_LOC_CONF"
+          ]
+        },
+        {
+          "registration": "oss/src/http/modules/ngx_http_proxy_module.c/ngx_http_proxy_module/proxy_ssl_session_reuse/62",
+          "source": "src/http/modules/ngx_http_proxy_module.c",
+          "line": 608,
+          "setter": "ngx_conf_set_flag_slot",
+          "field_offset": "offsetof(ngx_http_proxy_loc_conf_t, upstream.ssl_session_reuse)",
+          "contexts": [
+            "NGX_HTTP_MAIN_CONF",
+            "NGX_HTTP_SRV_CONF",
+            "NGX_HTTP_LOC_CONF"
+          ]
+        },
+        {
+          "registration": "oss/src/http/modules/ngx_http_proxy_module.c/ngx_http_proxy_module/proxy_ssl_trusted_certificate/63",
+          "source": "src/http/modules/ngx_http_proxy_module.c",
+          "line": 657,
+          "setter": "ngx_conf_set_str_slot",
+          "field_offset": "offsetof(ngx_http_proxy_loc_conf_t, ssl_trusted_certificate)",
+          "contexts": [
+            "NGX_HTTP_MAIN_CONF",
+            "NGX_HTTP_SRV_CONF",
+            "NGX_HTTP_LOC_CONF"
+          ]
+        },
+        {
+          "registration": "oss/src/http/modules/ngx_http_proxy_module.c/ngx_http_proxy_module/proxy_ssl_verify/64",
+          "source": "src/http/modules/ngx_http_proxy_module.c",
+          "line": 643,
+          "setter": "ngx_conf_set_flag_slot",
+          "field_offset": "offsetof(ngx_http_proxy_loc_conf_t, upstream.ssl_verify)",
+          "contexts": [
+            "NGX_HTTP_MAIN_CONF",
+            "NGX_HTTP_SRV_CONF",
+            "NGX_HTTP_LOC_CONF"
+          ]
+        },
+        {
+          "registration": "oss/src/http/modules/ngx_http_proxy_module.c/ngx_http_proxy_module/proxy_ssl_verify_depth/65",
+          "source": "src/http/modules/ngx_http_proxy_module.c",
+          "line": 650,
+          "setter": "ngx_conf_set_num_slot",
+          "field_offset": "offsetof(ngx_http_proxy_loc_conf_t, ssl_verify_depth)",
+          "contexts": [
+            "NGX_HTTP_MAIN_CONF",
+            "NGX_HTTP_SRV_CONF",
+            "NGX_HTTP_LOC_CONF"
+          ]
+        }
+      ],
+      "fastcgi": [
+        {
+          "registration": "oss/src/http/modules/ngx_http_fastcgi_module.c/ngx_http_fastcgi_module/fastcgi_bind/0",
+          "source": "src/http/modules/ngx_http_fastcgi_module.c",
+          "line": 285,
+          "setter": "ngx_http_upstream_bind_set_slot",
+          "field_offset": "offsetof(ngx_http_fastcgi_loc_conf_t, upstream.local)",
+          "contexts": [
+            "NGX_HTTP_MAIN_CONF",
+            "NGX_HTTP_SRV_CONF",
+            "NGX_HTTP_LOC_CONF"
+          ]
+        },
+        {
+          "registration": "oss/src/http/modules/ngx_http_fastcgi_module.c/ngx_http_fastcgi_module/fastcgi_pass/35",
+          "source": "src/http/modules/ngx_http_fastcgi_module.c",
+          "line": 229,
+          "setter": "ngx_http_fastcgi_pass",
+          "field_offset": "0",
+          "contexts": [
+            "NGX_HTTP_LOC_CONF",
+            "NGX_HTTP_LIF_CONF"
+          ]
+        }
+      ],
+      "uwsgi": [
+        {
+          "registration": "oss/src/http/modules/ngx_http_uwsgi_module.c/ngx_http_uwsgi_module/uwsgi_bind/0",
+          "source": "src/http/modules/ngx_http_uwsgi_module.c",
+          "line": 208,
+          "setter": "ngx_http_upstream_bind_set_slot",
+          "field_offset": "offsetof(ngx_http_uwsgi_loc_conf_t, upstream.local)",
+          "contexts": [
+            "NGX_HTTP_MAIN_CONF",
+            "NGX_HTTP_SRV_CONF",
+            "NGX_HTTP_LOC_CONF"
+          ]
+        },
+        {
+          "registration": "oss/src/http/modules/ngx_http_uwsgi_module.c/ngx_http_uwsgi_module/uwsgi_pass/34",
+          "source": "src/http/modules/ngx_http_uwsgi_module.c",
+          "line": 152,
+          "setter": "ngx_http_uwsgi_pass",
+          "field_offset": "0",
+          "contexts": [
+            "NGX_HTTP_LOC_CONF",
+            "NGX_HTTP_LIF_CONF"
+          ]
+        },
+        {
+          "registration": "oss/src/http/modules/ngx_http_uwsgi_module.c/ngx_http_uwsgi_module/uwsgi_ssl_certificate/42",
+          "source": "src/http/modules/ngx_http_uwsgi_module.c",
+          "line": 550,
+          "setter": "ngx_http_set_complex_value_zero_slot",
+          "field_offset": "offsetof(ngx_http_uwsgi_loc_conf_t, upstream.ssl_certificate)",
+          "contexts": [
+            "NGX_HTTP_MAIN_CONF",
+            "NGX_HTTP_SRV_CONF",
+            "NGX_HTTP_LOC_CONF"
+          ]
+        },
+        {
+          "registration": "oss/src/http/modules/ngx_http_uwsgi_module.c/ngx_http_uwsgi_module/uwsgi_ssl_certificate_cache/43",
+          "source": "src/http/modules/ngx_http_uwsgi_module.c",
+          "line": 564,
+          "setter": "ngx_http_uwsgi_ssl_certificate_cache",
+          "field_offset": "0",
+          "contexts": [
+            "NGX_HTTP_MAIN_CONF",
+            "NGX_HTTP_SRV_CONF",
+            "NGX_HTTP_LOC_CONF"
+          ]
+        },
+        {
+          "registration": "oss/src/http/modules/ngx_http_uwsgi_module.c/ngx_http_uwsgi_module/uwsgi_ssl_certificate_key/44",
+          "source": "src/http/modules/ngx_http_uwsgi_module.c",
+          "line": 557,
+          "setter": "ngx_http_set_complex_value_zero_slot",
+          "field_offset": "offsetof(ngx_http_uwsgi_loc_conf_t, upstream.ssl_certificate_key)",
+          "contexts": [
+            "NGX_HTTP_MAIN_CONF",
+            "NGX_HTTP_SRV_CONF",
+            "NGX_HTTP_LOC_CONF"
+          ]
+        },
+        {
+          "registration": "oss/src/http/modules/ngx_http_uwsgi_module.c/ngx_http_uwsgi_module/uwsgi_ssl_ciphers/45",
+          "source": "src/http/modules/ngx_http_uwsgi_module.c",
+          "line": 501,
+          "setter": "ngx_conf_set_str_slot",
+          "field_offset": "offsetof(ngx_http_uwsgi_loc_conf_t, ssl_ciphers)",
+          "contexts": [
+            "NGX_HTTP_MAIN_CONF",
+            "NGX_HTTP_SRV_CONF",
+            "NGX_HTTP_LOC_CONF"
+          ]
+        },
+        {
+          "registration": "oss/src/http/modules/ngx_http_uwsgi_module.c/ngx_http_uwsgi_module/uwsgi_ssl_conf_command/46",
+          "source": "src/http/modules/ngx_http_uwsgi_module.c",
+          "line": 578,
+          "setter": "ngx_conf_set_keyval_slot",
+          "field_offset": "offsetof(ngx_http_uwsgi_loc_conf_t, ssl_conf_commands)",
+          "contexts": [
+            "NGX_HTTP_MAIN_CONF",
+            "NGX_HTTP_SRV_CONF",
+            "NGX_HTTP_LOC_CONF"
+          ]
+        },
+        {
+          "registration": "oss/src/http/modules/ngx_http_uwsgi_module.c/ngx_http_uwsgi_module/uwsgi_ssl_crl/47",
+          "source": "src/http/modules/ngx_http_uwsgi_module.c",
+          "line": 543,
+          "setter": "ngx_conf_set_str_slot",
+          "field_offset": "offsetof(ngx_http_uwsgi_loc_conf_t, ssl_crl)",
+          "contexts": [
+            "NGX_HTTP_MAIN_CONF",
+            "NGX_HTTP_SRV_CONF",
+            "NGX_HTTP_LOC_CONF"
+          ]
+        },
+        {
+          "registration": "oss/src/http/modules/ngx_http_uwsgi_module.c/ngx_http_uwsgi_module/uwsgi_ssl_name/48",
+          "source": "src/http/modules/ngx_http_uwsgi_module.c",
+          "line": 508,
+          "setter": "ngx_http_set_complex_value_slot",
+          "field_offset": "offsetof(ngx_http_uwsgi_loc_conf_t, upstream.ssl_name)",
+          "contexts": [
+            "NGX_HTTP_MAIN_CONF",
+            "NGX_HTTP_SRV_CONF",
+            "NGX_HTTP_LOC_CONF"
+          ]
+        },
+        {
+          "registration": "oss/src/http/modules/ngx_http_uwsgi_module.c/ngx_http_uwsgi_module/uwsgi_ssl_password_file/49",
+          "source": "src/http/modules/ngx_http_uwsgi_module.c",
+          "line": 571,
+          "setter": "ngx_http_uwsgi_ssl_password_file",
+          "field_offset": "0",
+          "contexts": [
+            "NGX_HTTP_MAIN_CONF",
+            "NGX_HTTP_SRV_CONF",
+            "NGX_HTTP_LOC_CONF"
+          ]
+        },
+        {
+          "registration": "oss/src/http/modules/ngx_http_uwsgi_module.c/ngx_http_uwsgi_module/uwsgi_ssl_protocols/50",
+          "source": "src/http/modules/ngx_http_uwsgi_module.c",
+          "line": 494,
+          "setter": "ngx_conf_set_bitmask_slot",
+          "field_offset": "offsetof(ngx_http_uwsgi_loc_conf_t, ssl_protocols)",
+          "contexts": [
+            "NGX_HTTP_MAIN_CONF",
+            "NGX_HTTP_SRV_CONF",
+            "NGX_HTTP_LOC_CONF"
+          ]
+        },
+        {
+          "registration": "oss/src/http/modules/ngx_http_uwsgi_module.c/ngx_http_uwsgi_module/uwsgi_ssl_server_name/51",
+          "source": "src/http/modules/ngx_http_uwsgi_module.c",
+          "line": 515,
+          "setter": "ngx_conf_set_flag_slot",
+          "field_offset": "offsetof(ngx_http_uwsgi_loc_conf_t, upstream.ssl_server_name)",
+          "contexts": [
+            "NGX_HTTP_MAIN_CONF",
+            "NGX_HTTP_SRV_CONF",
+            "NGX_HTTP_LOC_CONF"
+          ]
+        },
+        {
+          "registration": "oss/src/http/modules/ngx_http_uwsgi_module.c/ngx_http_uwsgi_module/uwsgi_ssl_session_reuse/52",
+          "source": "src/http/modules/ngx_http_uwsgi_module.c",
+          "line": 487,
+          "setter": "ngx_conf_set_flag_slot",
+          "field_offset": "offsetof(ngx_http_uwsgi_loc_conf_t, upstream.ssl_session_reuse)",
+          "contexts": [
+            "NGX_HTTP_MAIN_CONF",
+            "NGX_HTTP_SRV_CONF",
+            "NGX_HTTP_LOC_CONF"
+          ]
+        },
+        {
+          "registration": "oss/src/http/modules/ngx_http_uwsgi_module.c/ngx_http_uwsgi_module/uwsgi_ssl_trusted_certificate/53",
+          "source": "src/http/modules/ngx_http_uwsgi_module.c",
+          "line": 536,
+          "setter": "ngx_conf_set_str_slot",
+          "field_offset": "offsetof(ngx_http_uwsgi_loc_conf_t, ssl_trusted_certificate)",
+          "contexts": [
+            "NGX_HTTP_MAIN_CONF",
+            "NGX_HTTP_SRV_CONF",
+            "NGX_HTTP_LOC_CONF"
+          ]
+        },
+        {
+          "registration": "oss/src/http/modules/ngx_http_uwsgi_module.c/ngx_http_uwsgi_module/uwsgi_ssl_verify/54",
+          "source": "src/http/modules/ngx_http_uwsgi_module.c",
+          "line": 522,
+          "setter": "ngx_conf_set_flag_slot",
+          "field_offset": "offsetof(ngx_http_uwsgi_loc_conf_t, upstream.ssl_verify)",
+          "contexts": [
+            "NGX_HTTP_MAIN_CONF",
+            "NGX_HTTP_SRV_CONF",
+            "NGX_HTTP_LOC_CONF"
+          ]
+        },
+        {
+          "registration": "oss/src/http/modules/ngx_http_uwsgi_module.c/ngx_http_uwsgi_module/uwsgi_ssl_verify_depth/55",
+          "source": "src/http/modules/ngx_http_uwsgi_module.c",
+          "line": 529,
+          "setter": "ngx_conf_set_num_slot",
+          "field_offset": "offsetof(ngx_http_uwsgi_loc_conf_t, ssl_verify_depth)",
+          "contexts": [
+            "NGX_HTTP_MAIN_CONF",
+            "NGX_HTTP_SRV_CONF",
+            "NGX_HTTP_LOC_CONF"
+          ]
+        }
+      ],
+      "scgi": [
+        {
+          "registration": "oss/src/http/modules/ngx_http_scgi_module.c/ngx_http_scgi_module/scgi_bind/0",
+          "source": "src/http/modules/ngx_http_scgi_module.c",
+          "line": 140,
+          "setter": "ngx_http_upstream_bind_set_slot",
+          "field_offset": "offsetof(ngx_http_scgi_loc_conf_t, upstream.local)",
+          "contexts": [
+            "NGX_HTTP_MAIN_CONF",
+            "NGX_HTTP_SRV_CONF",
+            "NGX_HTTP_LOC_CONF"
+          ]
+        },
+        {
+          "registration": "oss/src/http/modules/ngx_http_scgi_module.c/ngx_http_scgi_module/scgi_pass/32",
+          "source": "src/http/modules/ngx_http_scgi_module.c",
+          "line": 98,
+          "setter": "ngx_http_scgi_pass",
+          "field_offset": "0",
+          "contexts": [
+            "NGX_HTTP_LOC_CONF",
+            "NGX_HTTP_LIF_CONF"
+          ]
+        }
+      ],
+      "grpc": [
+        {
+          "registration": "oss/src/http/modules/ngx_http_grpc_module.c/ngx_http_grpc_module/grpc_bind/0",
+          "source": "src/http/modules/ngx_http_grpc_module.c",
+          "line": 265,
+          "setter": "ngx_http_upstream_bind_set_slot",
+          "field_offset": "offsetof(ngx_http_grpc_loc_conf_t, upstream.local)",
+          "contexts": [
+            "NGX_HTTP_MAIN_CONF",
+            "NGX_HTTP_SRV_CONF",
+            "NGX_HTTP_LOC_CONF"
+          ]
+        },
+        {
+          "registration": "oss/src/http/modules/ngx_http_grpc_module.c/ngx_http_grpc_module/grpc_pass/9",
+          "source": "src/http/modules/ngx_http_grpc_module.c",
+          "line": 258,
+          "setter": "ngx_http_grpc_pass",
+          "field_offset": "0",
+          "contexts": [
+            "NGX_HTTP_LOC_CONF",
+            "NGX_HTTP_LIF_CONF"
+          ]
+        },
+        {
+          "registration": "oss/src/http/modules/ngx_http_grpc_module.c/ngx_http_grpc_module/grpc_ssl_certificate/15",
+          "source": "src/http/modules/ngx_http_grpc_module.c",
+          "line": 428,
+          "setter": "ngx_http_set_complex_value_zero_slot",
+          "field_offset": "offsetof(ngx_http_grpc_loc_conf_t, upstream.ssl_certificate)",
+          "contexts": [
+            "NGX_HTTP_MAIN_CONF",
+            "NGX_HTTP_SRV_CONF",
+            "NGX_HTTP_LOC_CONF"
+          ]
+        },
+        {
+          "registration": "oss/src/http/modules/ngx_http_grpc_module.c/ngx_http_grpc_module/grpc_ssl_certificate_cache/16",
+          "source": "src/http/modules/ngx_http_grpc_module.c",
+          "line": 442,
+          "setter": "ngx_http_grpc_ssl_certificate_cache",
+          "field_offset": "0",
+          "contexts": [
+            "NGX_HTTP_MAIN_CONF",
+            "NGX_HTTP_SRV_CONF",
+            "NGX_HTTP_LOC_CONF"
+          ]
+        },
+        {
+          "registration": "oss/src/http/modules/ngx_http_grpc_module.c/ngx_http_grpc_module/grpc_ssl_certificate_key/17",
+          "source": "src/http/modules/ngx_http_grpc_module.c",
+          "line": 435,
+          "setter": "ngx_http_set_complex_value_zero_slot",
+          "field_offset": "offsetof(ngx_http_grpc_loc_conf_t, upstream.ssl_certificate_key)",
+          "contexts": [
+            "NGX_HTTP_MAIN_CONF",
+            "NGX_HTTP_SRV_CONF",
+            "NGX_HTTP_LOC_CONF"
+          ]
+        },
+        {
+          "registration": "oss/src/http/modules/ngx_http_grpc_module.c/ngx_http_grpc_module/grpc_ssl_ciphers/18",
+          "source": "src/http/modules/ngx_http_grpc_module.c",
+          "line": 379,
+          "setter": "ngx_conf_set_str_slot",
+          "field_offset": "offsetof(ngx_http_grpc_loc_conf_t, ssl_ciphers)",
+          "contexts": [
+            "NGX_HTTP_MAIN_CONF",
+            "NGX_HTTP_SRV_CONF",
+            "NGX_HTTP_LOC_CONF"
+          ]
+        },
+        {
+          "registration": "oss/src/http/modules/ngx_http_grpc_module.c/ngx_http_grpc_module/grpc_ssl_conf_command/19",
+          "source": "src/http/modules/ngx_http_grpc_module.c",
+          "line": 456,
+          "setter": "ngx_conf_set_keyval_slot",
+          "field_offset": "offsetof(ngx_http_grpc_loc_conf_t, ssl_conf_commands)",
+          "contexts": [
+            "NGX_HTTP_MAIN_CONF",
+            "NGX_HTTP_SRV_CONF",
+            "NGX_HTTP_LOC_CONF"
+          ]
+        },
+        {
+          "registration": "oss/src/http/modules/ngx_http_grpc_module.c/ngx_http_grpc_module/grpc_ssl_crl/20",
+          "source": "src/http/modules/ngx_http_grpc_module.c",
+          "line": 421,
+          "setter": "ngx_conf_set_str_slot",
+          "field_offset": "offsetof(ngx_http_grpc_loc_conf_t, ssl_crl)",
+          "contexts": [
+            "NGX_HTTP_MAIN_CONF",
+            "NGX_HTTP_SRV_CONF",
+            "NGX_HTTP_LOC_CONF"
+          ]
+        },
+        {
+          "registration": "oss/src/http/modules/ngx_http_grpc_module.c/ngx_http_grpc_module/grpc_ssl_name/21",
+          "source": "src/http/modules/ngx_http_grpc_module.c",
+          "line": 386,
+          "setter": "ngx_http_set_complex_value_slot",
+          "field_offset": "offsetof(ngx_http_grpc_loc_conf_t, upstream.ssl_name)",
+          "contexts": [
+            "NGX_HTTP_MAIN_CONF",
+            "NGX_HTTP_SRV_CONF",
+            "NGX_HTTP_LOC_CONF"
+          ]
+        },
+        {
+          "registration": "oss/src/http/modules/ngx_http_grpc_module.c/ngx_http_grpc_module/grpc_ssl_password_file/22",
+          "source": "src/http/modules/ngx_http_grpc_module.c",
+          "line": 449,
+          "setter": "ngx_http_grpc_ssl_password_file",
+          "field_offset": "0",
+          "contexts": [
+            "NGX_HTTP_MAIN_CONF",
+            "NGX_HTTP_SRV_CONF",
+            "NGX_HTTP_LOC_CONF"
+          ]
+        },
+        {
+          "registration": "oss/src/http/modules/ngx_http_grpc_module.c/ngx_http_grpc_module/grpc_ssl_protocols/23",
+          "source": "src/http/modules/ngx_http_grpc_module.c",
+          "line": 372,
+          "setter": "ngx_conf_set_bitmask_slot",
+          "field_offset": "offsetof(ngx_http_grpc_loc_conf_t, ssl_protocols)",
+          "contexts": [
+            "NGX_HTTP_MAIN_CONF",
+            "NGX_HTTP_SRV_CONF",
+            "NGX_HTTP_LOC_CONF"
+          ]
+        },
+        {
+          "registration": "oss/src/http/modules/ngx_http_grpc_module.c/ngx_http_grpc_module/grpc_ssl_server_name/24",
+          "source": "src/http/modules/ngx_http_grpc_module.c",
+          "line": 393,
+          "setter": "ngx_conf_set_flag_slot",
+          "field_offset": "offsetof(ngx_http_grpc_loc_conf_t, upstream.ssl_server_name)",
+          "contexts": [
+            "NGX_HTTP_MAIN_CONF",
+            "NGX_HTTP_SRV_CONF",
+            "NGX_HTTP_LOC_CONF"
+          ]
+        },
+        {
+          "registration": "oss/src/http/modules/ngx_http_grpc_module.c/ngx_http_grpc_module/grpc_ssl_session_reuse/25",
+          "source": "src/http/modules/ngx_http_grpc_module.c",
+          "line": 365,
+          "setter": "ngx_conf_set_flag_slot",
+          "field_offset": "offsetof(ngx_http_grpc_loc_conf_t, upstream.ssl_session_reuse)",
+          "contexts": [
+            "NGX_HTTP_MAIN_CONF",
+            "NGX_HTTP_SRV_CONF",
+            "NGX_HTTP_LOC_CONF"
+          ]
+        },
+        {
+          "registration": "oss/src/http/modules/ngx_http_grpc_module.c/ngx_http_grpc_module/grpc_ssl_trusted_certificate/26",
+          "source": "src/http/modules/ngx_http_grpc_module.c",
+          "line": 414,
+          "setter": "ngx_conf_set_str_slot",
+          "field_offset": "offsetof(ngx_http_grpc_loc_conf_t, ssl_trusted_certificate)",
+          "contexts": [
+            "NGX_HTTP_MAIN_CONF",
+            "NGX_HTTP_SRV_CONF",
+            "NGX_HTTP_LOC_CONF"
+          ]
+        },
+        {
+          "registration": "oss/src/http/modules/ngx_http_grpc_module.c/ngx_http_grpc_module/grpc_ssl_verify/27",
+          "source": "src/http/modules/ngx_http_grpc_module.c",
+          "line": 400,
+          "setter": "ngx_conf_set_flag_slot",
+          "field_offset": "offsetof(ngx_http_grpc_loc_conf_t, upstream.ssl_verify)",
+          "contexts": [
+            "NGX_HTTP_MAIN_CONF",
+            "NGX_HTTP_SRV_CONF",
+            "NGX_HTTP_LOC_CONF"
+          ]
+        },
+        {
+          "registration": "oss/src/http/modules/ngx_http_grpc_module.c/ngx_http_grpc_module/grpc_ssl_verify_depth/28",
+          "source": "src/http/modules/ngx_http_grpc_module.c",
+          "line": 407,
+          "setter": "ngx_conf_set_num_slot",
+          "field_offset": "offsetof(ngx_http_grpc_loc_conf_t, ssl_verify_depth)",
+          "contexts": [
+            "NGX_HTTP_MAIN_CONF",
+            "NGX_HTTP_SRV_CONF",
+            "NGX_HTTP_LOC_CONF"
+          ]
+        }
+      ],
+      "memcached": [
+        {
+          "registration": "oss/src/http/modules/ngx_http_memcached_module.c/ngx_http_memcached_module/memcached_bind/0",
+          "source": "src/http/modules/ngx_http_memcached_module.c",
+          "line": 63,
+          "setter": "ngx_http_upstream_bind_set_slot",
+          "field_offset": "offsetof(ngx_http_memcached_loc_conf_t, upstream.local)",
+          "contexts": [
+            "NGX_HTTP_MAIN_CONF",
+            "NGX_HTTP_SRV_CONF",
+            "NGX_HTTP_LOC_CONF"
+          ]
+        },
+        {
+          "registration": "oss/src/http/modules/ngx_http_memcached_module.c/ngx_http_memcached_module/memcached_pass/7",
+          "source": "src/http/modules/ngx_http_memcached_module.c",
+          "line": 56,
+          "setter": "ngx_http_memcached_pass",
+          "field_offset": "0",
+          "contexts": [
+            "NGX_HTTP_LOC_CONF",
+            "NGX_HTTP_LIF_CONF"
+          ]
+        }
+      ]
+    },
+    "resource_limits": {
+      "proxy": [
+        {
+          "registration": "oss/src/http/modules/ngx_http_proxy_module.c/ngx_http_proxy_module/proxy_buffer_size/1",
+          "source": "src/http/modules/ngx_http_proxy_module.c",
+          "line": 378,
+          "setter": "ngx_conf_set_size_slot",
+          "field_offset": "offsetof(ngx_http_proxy_loc_conf_t, upstream.buffer_size)",
+          "contexts": [
+            "NGX_HTTP_MAIN_CONF",
+            "NGX_HTTP_SRV_CONF",
+            "NGX_HTTP_LOC_CONF"
+          ]
+        },
+        {
+          "registration": "oss/src/http/modules/ngx_http_proxy_module.c/ngx_http_proxy_module/proxy_buffers/3",
+          "source": "src/http/modules/ngx_http_proxy_module.c",
+          "line": 392,
+          "setter": "ngx_conf_set_bufs_slot",
+          "field_offset": "offsetof(ngx_http_proxy_loc_conf_t, upstream.bufs)",
+          "contexts": [
+            "NGX_HTTP_MAIN_CONF",
+            "NGX_HTTP_SRV_CONF",
+            "NGX_HTTP_LOC_CONF"
+          ]
+        },
+        {
+          "registration": "oss/src/http/modules/ngx_http_proxy_module.c/ngx_http_proxy_module/proxy_busy_buffers_size/4",
+          "source": "src/http/modules/ngx_http_proxy_module.c",
+          "line": 399,
+          "setter": "ngx_conf_set_size_slot",
+          "field_offset": "offsetof(ngx_http_proxy_loc_conf_t, upstream.busy_buffers_size_conf)",
+          "contexts": [
+            "NGX_HTTP_MAIN_CONF",
+            "NGX_HTTP_SRV_CONF",
+            "NGX_HTTP_LOC_CONF"
+          ]
+        },
+        {
+          "registration": "oss/src/http/modules/ngx_http_proxy_module.c/ngx_http_proxy_module/proxy_limit_rate/32",
+          "source": "src/http/modules/ngx_http_proxy_module.c",
+          "line": 413,
+          "setter": "ngx_http_set_complex_value_size_slot",
+          "field_offset": "offsetof(ngx_http_proxy_loc_conf_t, upstream.limit_rate)",
+          "contexts": [
+            "NGX_HTTP_MAIN_CONF",
+            "NGX_HTTP_SRV_CONF",
+            "NGX_HTTP_LOC_CONF"
+          ]
+        },
+        {
+          "registration": "oss/src/http/modules/ngx_http_proxy_module.c/ngx_http_proxy_module/proxy_max_temp_file_size/33",
+          "source": "src/http/modules/ngx_http_proxy_module.c",
+          "line": 543,
+          "setter": "ngx_conf_set_size_slot",
+          "field_offset": "offsetof(ngx_http_proxy_loc_conf_t, upstream.max_temp_file_size_conf)",
+          "contexts": [
+            "NGX_HTTP_MAIN_CONF",
+            "NGX_HTTP_SRV_CONF",
+            "NGX_HTTP_LOC_CONF"
+          ]
+        }
+      ],
+      "fastcgi": [
+        {
+          "registration": "oss/src/http/modules/ngx_http_fastcgi_module.c/ngx_http_fastcgi_module/fastcgi_buffer_size/1",
+          "source": "src/http/modules/ngx_http_fastcgi_module.c",
+          "line": 320,
+          "setter": "ngx_conf_set_size_slot",
+          "field_offset": "offsetof(ngx_http_fastcgi_loc_conf_t, upstream.buffer_size)",
+          "contexts": [
+            "NGX_HTTP_MAIN_CONF",
+            "NGX_HTTP_SRV_CONF",
+            "NGX_HTTP_LOC_CONF"
+          ]
+        },
+        {
+          "registration": "oss/src/http/modules/ngx_http_fastcgi_module.c/ngx_http_fastcgi_module/fastcgi_buffers/3",
+          "source": "src/http/modules/ngx_http_fastcgi_module.c",
+          "line": 355,
+          "setter": "ngx_conf_set_bufs_slot",
+          "field_offset": "offsetof(ngx_http_fastcgi_loc_conf_t, upstream.bufs)",
+          "contexts": [
+            "NGX_HTTP_MAIN_CONF",
+            "NGX_HTTP_SRV_CONF",
+            "NGX_HTTP_LOC_CONF"
+          ]
+        },
+        {
+          "registration": "oss/src/http/modules/ngx_http_fastcgi_module.c/ngx_http_fastcgi_module/fastcgi_busy_buffers_size/4",
+          "source": "src/http/modules/ngx_http_fastcgi_module.c",
+          "line": 362,
+          "setter": "ngx_conf_set_size_slot",
+          "field_offset": "offsetof(ngx_http_fastcgi_loc_conf_t, upstream.busy_buffers_size_conf)",
+          "contexts": [
+            "NGX_HTTP_MAIN_CONF",
+            "NGX_HTTP_SRV_CONF",
+            "NGX_HTTP_LOC_CONF"
+          ]
+        },
+        {
+          "registration": "oss/src/http/modules/ngx_http_fastcgi_module.c/ngx_http_fastcgi_module/fastcgi_limit_rate/28",
+          "source": "src/http/modules/ngx_http_fastcgi_module.c",
+          "line": 376,
+          "setter": "ngx_http_set_complex_value_size_slot",
+          "field_offset": "offsetof(ngx_http_fastcgi_loc_conf_t, upstream.limit_rate)",
+          "contexts": [
+            "NGX_HTTP_MAIN_CONF",
+            "NGX_HTTP_SRV_CONF",
+            "NGX_HTTP_LOC_CONF"
+          ]
+        },
+        {
+          "registration": "oss/src/http/modules/ngx_http_fastcgi_module.c/ngx_http_fastcgi_module/fastcgi_max_temp_file_size/29",
+          "source": "src/http/modules/ngx_http_fastcgi_module.c",
+          "line": 499,
+          "setter": "ngx_conf_set_size_slot",
+          "field_offset": "offsetof(ngx_http_fastcgi_loc_conf_t, upstream.max_temp_file_size_conf)",
+          "contexts": [
+            "NGX_HTTP_MAIN_CONF",
+            "NGX_HTTP_SRV_CONF",
+            "NGX_HTTP_LOC_CONF"
+          ]
+        }
+      ],
+      "uwsgi": [
+        {
+          "registration": "oss/src/http/modules/ngx_http_uwsgi_module.c/ngx_http_uwsgi_module/uwsgi_buffer_size/1",
+          "source": "src/http/modules/ngx_http_uwsgi_module.c",
+          "line": 236,
+          "setter": "ngx_conf_set_size_slot",
+          "field_offset": "offsetof(ngx_http_uwsgi_loc_conf_t, upstream.buffer_size)",
+          "contexts": [
+            "NGX_HTTP_MAIN_CONF",
+            "NGX_HTTP_SRV_CONF",
+            "NGX_HTTP_LOC_CONF"
+          ]
+        },
+        {
+          "registration": "oss/src/http/modules/ngx_http_uwsgi_module.c/ngx_http_uwsgi_module/uwsgi_buffers/3",
+          "source": "src/http/modules/ngx_http_uwsgi_module.c",
+          "line": 271,
+          "setter": "ngx_conf_set_bufs_slot",
+          "field_offset": "offsetof(ngx_http_uwsgi_loc_conf_t, upstream.bufs)",
+          "contexts": [
+            "NGX_HTTP_MAIN_CONF",
+            "NGX_HTTP_SRV_CONF",
+            "NGX_HTTP_LOC_CONF"
+          ]
+        },
+        {
+          "registration": "oss/src/http/modules/ngx_http_uwsgi_module.c/ngx_http_uwsgi_module/uwsgi_busy_buffers_size/4",
+          "source": "src/http/modules/ngx_http_uwsgi_module.c",
+          "line": 278,
+          "setter": "ngx_conf_set_size_slot",
+          "field_offset": "offsetof(ngx_http_uwsgi_loc_conf_t, upstream.busy_buffers_size_conf)",
+          "contexts": [
+            "NGX_HTTP_MAIN_CONF",
+            "NGX_HTTP_SRV_CONF",
+            "NGX_HTTP_LOC_CONF"
+          ]
+        },
+        {
+          "registration": "oss/src/http/modules/ngx_http_uwsgi_module.c/ngx_http_uwsgi_module/uwsgi_limit_rate/25",
+          "source": "src/http/modules/ngx_http_uwsgi_module.c",
+          "line": 292,
+          "setter": "ngx_http_set_complex_value_size_slot",
+          "field_offset": "offsetof(ngx_http_uwsgi_loc_conf_t, upstream.limit_rate)",
+          "contexts": [
+            "NGX_HTTP_MAIN_CONF",
+            "NGX_HTTP_SRV_CONF",
+            "NGX_HTTP_LOC_CONF"
+          ]
+        },
+        {
+          "registration": "oss/src/http/modules/ngx_http_uwsgi_module.c/ngx_http_uwsgi_module/uwsgi_max_temp_file_size/26",
+          "source": "src/http/modules/ngx_http_uwsgi_module.c",
+          "line": 415,
+          "setter": "ngx_conf_set_size_slot",
+          "field_offset": "offsetof(ngx_http_uwsgi_loc_conf_t, upstream.max_temp_file_size_conf)",
+          "contexts": [
+            "NGX_HTTP_MAIN_CONF",
+            "NGX_HTTP_SRV_CONF",
+            "NGX_HTTP_LOC_CONF"
+          ]
+        }
+      ],
+      "scgi": [
+        {
+          "registration": "oss/src/http/modules/ngx_http_scgi_module.c/ngx_http_scgi_module/scgi_buffer_size/1",
+          "source": "src/http/modules/ngx_http_scgi_module.c",
+          "line": 168,
+          "setter": "ngx_conf_set_size_slot",
+          "field_offset": "offsetof(ngx_http_scgi_loc_conf_t, upstream.buffer_size)",
+          "contexts": [
+            "NGX_HTTP_MAIN_CONF",
+            "NGX_HTTP_SRV_CONF",
+            "NGX_HTTP_LOC_CONF"
+          ]
+        },
+        {
+          "registration": "oss/src/http/modules/ngx_http_scgi_module.c/ngx_http_scgi_module/scgi_buffers/3",
+          "source": "src/http/modules/ngx_http_scgi_module.c",
+          "line": 203,
+          "setter": "ngx_conf_set_bufs_slot",
+          "field_offset": "offsetof(ngx_http_scgi_loc_conf_t, upstream.bufs)",
+          "contexts": [
+            "NGX_HTTP_MAIN_CONF",
+            "NGX_HTTP_SRV_CONF",
+            "NGX_HTTP_LOC_CONF"
+          ]
+        },
+        {
+          "registration": "oss/src/http/modules/ngx_http_scgi_module.c/ngx_http_scgi_module/scgi_busy_buffers_size/4",
+          "source": "src/http/modules/ngx_http_scgi_module.c",
+          "line": 210,
+          "setter": "ngx_conf_set_size_slot",
+          "field_offset": "offsetof(ngx_http_scgi_loc_conf_t, upstream.busy_buffers_size_conf)",
+          "contexts": [
+            "NGX_HTTP_MAIN_CONF",
+            "NGX_HTTP_SRV_CONF",
+            "NGX_HTTP_LOC_CONF"
+          ]
+        },
+        {
+          "registration": "oss/src/http/modules/ngx_http_scgi_module.c/ngx_http_scgi_module/scgi_limit_rate/25",
+          "source": "src/http/modules/ngx_http_scgi_module.c",
+          "line": 224,
+          "setter": "ngx_http_set_complex_value_size_slot",
+          "field_offset": "offsetof(ngx_http_scgi_loc_conf_t, upstream.limit_rate)",
+          "contexts": [
+            "NGX_HTTP_MAIN_CONF",
+            "NGX_HTTP_SRV_CONF",
+            "NGX_HTTP_LOC_CONF"
+          ]
+        },
+        {
+          "registration": "oss/src/http/modules/ngx_http_scgi_module.c/ngx_http_scgi_module/scgi_max_temp_file_size/26",
+          "source": "src/http/modules/ngx_http_scgi_module.c",
+          "line": 347,
+          "setter": "ngx_conf_set_size_slot",
+          "field_offset": "offsetof(ngx_http_scgi_loc_conf_t, upstream.max_temp_file_size_conf)",
+          "contexts": [
+            "NGX_HTTP_MAIN_CONF",
+            "NGX_HTTP_SRV_CONF",
+            "NGX_HTTP_LOC_CONF"
+          ]
+        }
+      ],
+      "grpc": [
+        {
+          "registration": "oss/src/http/modules/ngx_http_grpc_module.c/ngx_http_grpc_module/grpc_buffer_size/1",
+          "source": "src/http/modules/ngx_http_grpc_module.c",
+          "line": 300,
+          "setter": "ngx_conf_set_size_slot",
+          "field_offset": "offsetof(ngx_http_grpc_loc_conf_t, upstream.buffer_size)",
+          "contexts": [
+            "NGX_HTTP_MAIN_CONF",
+            "NGX_HTTP_SRV_CONF",
+            "NGX_HTTP_LOC_CONF"
+          ]
+        }
+      ],
+      "memcached": [
+        {
+          "registration": "oss/src/http/modules/ngx_http_memcached_module.c/ngx_http_memcached_module/memcached_buffer_size/1",
+          "source": "src/http/modules/ngx_http_memcached_module.c",
+          "line": 91,
+          "setter": "ngx_conf_set_size_slot",
+          "field_offset": "offsetof(ngx_http_memcached_loc_conf_t, upstream.buffer_size)",
+          "contexts": [
+            "NGX_HTTP_MAIN_CONF",
+            "NGX_HTTP_SRV_CONF",
+            "NGX_HTTP_LOC_CONF"
+          ]
+        }
+      ]
+    }
+  }
+}

@@ -96,6 +96,29 @@ class ContentTests(unittest.TestCase):
     def query(self, path, method="GET", headers=None):
         return request(self.listen, path, method, headers)
 
+    def test_autoindex_escapes_names_and_preserves_confined_bounded_enumeration(self):
+        unusual = '<visible>.txt'
+        listing = self.public / "listing"
+        (listing / "árbol.txt").write_text("ordinary file")
+        (listing / "linked.txt").symlink_to(self.directory / "escape.txt")
+        crowded = self.public / "crowded"
+        crowded.mkdir()
+        for count in range(1025):
+            (crowded / f"file-{count}.txt").touch()
+        self.data["routes"][0]["content"] = {"type": "static", "root": str(self.public)}
+        self.data["routes"][0]["http_policy"] = {"autoindex": {"enabled": True, "format": "jsonp"}}
+        self.write()
+        self.process.send_signal(signal.SIGHUP)
+        wait(self.log, '"config_version":2', self.process)
+
+        status, headers, body = self.query("/listing/")
+        self.assertEqual((status, headers["content-type"]), (200, "application/json"))
+        self.assertEqual({row["name"] for row in json.loads(body)}, {unusual, "árbol.txt"})
+        self.assertEqual(self.query("/listing/?callback=0bad")[0], 400)
+        self.assertEqual(self.query("/crowded/")[0], 403)
+        self.assertIn(self.query("/escape-directory/")[0], {403, 404})
+        self.assertIn(self.query("/listing/linked.txt")[0], {403, 404})
+
     def test_metadata_range_and_if_range(self):
         status, headers, body = self.query("/sample.txt")
         self.assertEqual((status, body), (200, b"0123456789"))

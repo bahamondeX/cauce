@@ -1,4 +1,5 @@
 //! Compile route actions once and bound their per-request output.
+use crate::expression::{Expression, Phase, Program};
 use hyper::{header::HeaderValue, http::uri::PathAndQuery, StatusCode};
 use regex::bytes::{Captures, Regex, RegexBuilder};
 use serde::{Deserialize, Serialize};
@@ -7,7 +8,7 @@ const MAX_DESTINATION: usize = 8192;
 
 #[derive(Clone, Copy, Debug, Default, Deserialize, Serialize, PartialEq)]
 #[serde(rename_all = "snake_case")]
-enum Query {
+pub(crate) enum Query {
     #[default]
     Preserve,
     Replace,
@@ -29,6 +30,15 @@ enum Spec {
         #[serde(default)]
         query: Query,
     },
+    RewriteExpression {
+        target_expression: String,
+        #[serde(default)]
+        query: Query,
+    },
+    RedirectExpression {
+        status: u16,
+        target_expression: String,
+    },
     Named {
         location: String,
     },
@@ -46,6 +56,8 @@ pub(crate) struct Action {
     spec: Spec,
     pattern: Option<Regex>,
     parts: Vec<Part>,
+    expression: Option<Expression>,
+    literal_redirect: Option<HeaderValue>,
 }
 
 impl PartialEq for Action {
@@ -90,6 +102,27 @@ impl TryFrom<Spec> for Action {
 
     fn try_from(spec: Spec) -> Result<Self, Self::Error> {
         let (target, pattern) = match &spec {
+            Spec::RewriteExpression { .. } => {
+                return Ok(Self {
+                    spec,
+                    pattern: None,
+                    parts: Vec::new(),
+                    expression: None,
+                    literal_redirect: None,
+                });
+            }
+            Spec::RedirectExpression { status, .. } => {
+                if !matches!(status, 301 | 302 | 303 | 307 | 308) {
+                    return Err("redirect status must be 301, 302, 303, 307 or 308");
+                }
+                return Ok(Self {
+                    spec,
+                    pattern: None,
+                    parts: Vec::new(),
+                    expression: None,
+                    literal_redirect: None,
+                });
+            }
             Spec::Named { location } => {
                 if !crate::config::identifier(location) {
                     return Err("invalid named location");
@@ -98,6 +131,8 @@ impl TryFrom<Spec> for Action {
                     spec,
                     pattern: None,
                     parts: Vec::new(),
+                    expression: None,
+                    literal_redirect: None,
                 });
             }
             Spec::Rewrite {
@@ -141,6 +176,8 @@ impl TryFrom<Spec> for Action {
             spec,
             pattern,
             parts,
+            expression: None,
+            literal_redirect: None,
         })
     }
 }
@@ -197,10 +234,46 @@ fn render(
 pub(crate) enum Outcome<'a> {
     Rewrite(PathAndQuery),
     Redirect(StatusCode, HeaderValue),
+    EvaluateRedirect(StatusCode, &'a Expression),
+    EvaluateRewrite(&'a Expression, Query),
     Named(&'a str),
 }
 
 impl Action {
+    pub(crate) fn compile_expressions(&mut self, program: &Program) -> anyhow::Result<()> {
+        match &self.spec {
+            Spec::RedirectExpression {
+                target_expression, ..
+            } => {
+                let expression = program.compile(target_expression, Phase::Request)?;
+                if let Some(literal) = expression.literal() {
+                    self.literal_redirect =
+                        Some(redirect_header(literal).map_err(|_| {
+                            anyhow::anyhow!("invalid redirect expression destination")
+                        })?);
+                } else {
+                    self.expression = Some(expression);
+                }
+            }
+            Spec::RewriteExpression {
+                target_expression, ..
+            } => {
+                let expression = program.compile(target_expression, Phase::Request)?;
+                if let Some(literal) = expression.literal() {
+                    rewrite_target(literal, None, Query::Replace)
+                        .map_err(|_| anyhow::anyhow!("invalid rewrite expression destination"))?;
+                }
+                self.expression = Some(expression);
+            }
+            _ => {}
+        }
+        Ok(())
+    }
+
+    pub(crate) fn is_server_rewrite(&self) -> bool {
+        matches!(self.spec, Spec::Rewrite { .. })
+    }
+
     pub fn unconditional(&self) -> bool {
         self.pattern.is_none()
     }
@@ -215,6 +288,28 @@ impl Action {
     pub fn apply(&self, path: &str, args: Option<&str>) -> Result<Option<Outcome<'_>>, ()> {
         let mode = match &self.spec {
             Spec::Named { location } => return Ok(Some(Outcome::Named(location))),
+            Spec::RewriteExpression { query, .. } => {
+                return Ok(Some(Outcome::EvaluateRewrite(
+                    self.expression
+                        .as_ref()
+                        .expect("compiled rewrite expression"),
+                    *query,
+                )))
+            }
+            Spec::RedirectExpression { status, .. } => {
+                let status = StatusCode::from_u16(*status).expect("validated redirect status");
+                let action = if let Some(literal) = &self.literal_redirect {
+                    Outcome::Redirect(status, literal.clone())
+                } else {
+                    Outcome::EvaluateRedirect(
+                        status,
+                        self.expression
+                            .as_ref()
+                            .expect("compiled redirect expression"),
+                    )
+                };
+                return Ok(Some(action));
+            }
             Spec::Rewrite { query, .. } | Spec::Redirect { query, .. } => *query,
         };
         let captures = match &self.pattern {
@@ -234,6 +329,43 @@ impl Action {
         };
         Ok(Some(action))
     }
+}
+
+fn checked_target(value: &[u8]) -> Result<&str, ()> {
+    let text = std::str::from_utf8(value).map_err(|_| ())?;
+    if value.len() > MAX_DESTINATION
+        || !text.starts_with('/')
+        || text.starts_with("//")
+        || text.contains('#')
+    {
+        return Err(());
+    }
+    let uri = PathAndQuery::try_from(text).map_err(|_| ())?;
+    if uri.as_str() != text || !crate::proxy::normal_path(uri.path()) {
+        return Err(());
+    }
+    Ok(text)
+}
+
+pub(crate) fn redirect_header(value: &[u8]) -> Result<HeaderValue, ()> {
+    checked_target(value)?;
+    HeaderValue::from_bytes(value).map_err(|_| ())
+}
+
+pub(crate) fn rewrite_target(
+    value: &[u8],
+    args: Option<&str>,
+    query: Query,
+) -> Result<PathAndQuery, ()> {
+    let target = checked_target(value)?;
+    let Some(args) = args.filter(|args| query == Query::Preserve && !args.is_empty()) else {
+        return PathAndQuery::try_from(target).map_err(|_| ());
+    };
+    if target.len() + 1 + args.len() > MAX_DESTINATION {
+        return Err(());
+    }
+    let delimiter = if target.contains('?') { '&' } else { '?' };
+    PathAndQuery::try_from(format!("{target}{delimiter}{args}")).map_err(|_| ())
 }
 
 #[cfg(test)]

@@ -1,14 +1,14 @@
 use super::config::Protocol;
+use crate::identity::Peer;
 use anyhow::{ensure, Result};
 use hyper::{header, Request};
-use std::net::IpAddr;
 
 pub(super) const MAX_PARAMS: usize = 32 * 1024;
 
 pub(super) fn params<B>(
     route: &super::config::Route,
     request: &Request<B>,
-    client_ip: IpAddr,
+    client_ip: Peer,
     secure: bool,
     authority: &hyper::http::uri::Authority,
     length: u64,

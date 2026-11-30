@@ -36,6 +36,14 @@ pub(crate) enum Mechanism {
     UserPass,
 }
 
+#[derive(Clone, Debug, Default, Deserialize, PartialEq, Serialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct Defaults {
+    pub auth_http: Option<String>,
+    pub server_name: Option<String>,
+    pub tls: Option<InboundTls>,
+}
+
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct Backend {
@@ -43,6 +51,12 @@ pub(crate) struct Backend {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub dns_address: Option<String>,
     pub tls: Option<UpstreamTls>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tls_mode: Option<TlsMode>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub connect_resilience: Option<crate::resilience::ConnectSettings>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub active_health: Option<crate::resilience::ActiveSettings>,
 }
 
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
@@ -50,9 +64,13 @@ pub(crate) struct Backend {
 pub(crate) struct Settings {
     pub listen: SocketAddr,
     pub protocol: Protocol,
-    pub tls: InboundTls,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub tls: Option<InboundTls>,
     pub tls_mode: TlsMode,
-    pub auth_http: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub auth_http: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub server_name: Option<String>,
     pub auth_mechanisms: Vec<Mechanism>,
     pub backends: Vec<Backend>,
     #[serde(default = "default_connections")]
@@ -88,9 +106,28 @@ fn default_session_timeout() -> u64 {
 }
 
 impl Settings {
-    pub(crate) fn auth_url(&self) -> Result<reqwest::Url> {
-        ensure!(self.auth_http.len() <= 2048, "mail auth_http URL length");
-        let url = reqwest::Url::parse(&self.auth_http)?;
+    pub(super) fn tls<'a>(&'a self, defaults: &'a Defaults) -> Result<&'a InboundTls> {
+        self.tls
+            .as_ref()
+            .or(defaults.tls.as_ref())
+            .ok_or_else(|| anyhow::anyhow!("mail listener requires inbound TLS"))
+    }
+
+    pub(super) fn server_name<'a>(&'a self, defaults: &'a Defaults) -> &'a str {
+        self.server_name
+            .as_deref()
+            .or(defaults.server_name.as_deref())
+            .unwrap_or("cauce")
+    }
+
+    pub(super) fn auth_url(&self, defaults: &Defaults) -> Result<reqwest::Url> {
+        let endpoint = self
+            .auth_http
+            .as_deref()
+            .or(defaults.auth_http.as_deref())
+            .ok_or_else(|| anyhow::anyhow!("mail listener requires auth_http"))?;
+        ensure!(endpoint.len() <= 2048, "mail auth_http URL length");
+        let url = reqwest::Url::parse(endpoint)?;
         ensure!(
             !url.cannot_be_a_base()
                 && url.username().is_empty()
@@ -111,9 +148,16 @@ impl Settings {
         Ok(url)
     }
 
-    pub(crate) fn validate(&self, dns_enabled: bool) -> Result<()> {
-        self.tls.validate()?;
-        self.auth_url()?;
+    pub(crate) fn validate(&self, defaults: &Defaults, dns_enabled: bool) -> Result<()> {
+        self.tls(defaults)?.validate()?;
+        self.auth_url(defaults)?;
+        ensure!(
+            matches!(
+                rustls::pki_types::ServerName::try_from(self.server_name(defaults)),
+                Ok(rustls::pki_types::ServerName::DnsName(_))
+            ),
+            "invalid mail server name"
+        );
         ensure!(
             (1..=4096).contains(&self.max_connections)
                 && (100..=120_000).contains(&self.auth_timeout_ms)
@@ -152,6 +196,16 @@ impl Settings {
             "mail backends require distinct allowlist addresses and verified TLS for DNS or non-loopback destinations"
         );
         for backend in &self.backends {
+            ensure!(
+                backend.tls_mode.is_none() || backend.tls.is_some(),
+                "mail backend TLS mode requires a verified TLS policy"
+            );
+            if let Some(resilience) = &backend.connect_resilience {
+                resilience.validate()?;
+            }
+            if let Some(health) = &backend.active_health {
+                health.validate()?;
+            }
             if let Some(tls) = &backend.tls {
                 crate::config::validate_tls_versions(tls.versions.as_deref())?;
             }

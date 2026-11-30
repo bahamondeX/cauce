@@ -1,46 +1,28 @@
-"""Exercise both promotion and rejection of registration-level evidence."""
+"""The Milestone 11 comparisons remain accessible as historical subset evidence."""
 import json
 from pathlib import Path
 import runpy
-import tempfile
 import unittest
-
 
 ROOT = Path(__file__).resolve().parents[1]
 AUDIT = runpy.run_path(str(ROOT / "scripts/nginx-gap-audit.py"))
 REPORT = "bench/program/evidence/milestone-11/internal-proof.json"
 MODULE = "ngx_http_core_module"
-REGISTRATION = "oss/src/http/ngx_http_core_module.c/ngx_http_core_module/internal/29"
-CONTEXTS = ["NGX_HTTP_LOC_CONF"]
 
 
-class EquivalenceEvidence(unittest.TestCase):
-    def review(self, report):
-        mapping = {"verification": {"differential_report": str(report)}}
-        return AUDIT["verify_claim"](MODULE, "internal", mapping, REGISTRATION, CONTEXTS)
+class CompatibilityEvidence(unittest.TestCase):
+    def test_historical_internal_observations_are_preserved(self):
+        report = json.loads((ROOT / REPORT).read_text())
+        self.assertTrue(report["passed"])
+        self.assertEqual(len(report["modules"][0]["cases"]), 7)
+        self.assertEqual(len(report["modules"][0]["configuration_rejections"]), 3)
+        mapping = {"status": "partial", "historical_evidence": REPORT}
+        entry = AUDIT["coverage"](MODULE, "internal", mapping, "oss")
+        self.assertFalse(entry["verified_equivalent"])
+        self.assertIn({"scope": "historical behavior subset", "path": REPORT}, entry["evidence"])
 
-    def test_accepts_a_complete_registration_proof(self):
-        evidence = self.review(REPORT)
-        self.assertIn("generation-after", evidence["cases"])
-        self.assertIn("reject-argument", evidence["cases"])
-
-    def test_rejects_module_only_evidence(self):
-        with self.assertRaisesRegex(ValueError, "registration and fixture mismatch"):
-            self.review("bench/program/evidence/milestone-10/differential-final.json")
-
-    def test_rejects_a_missing_or_one_engine_case(self):
-        work = ROOT / "work"
-        work.mkdir(exist_ok=True)
-        for mutation in ("remove", "one-engine"):
-            with self.subTest(mutation=mutation), tempfile.TemporaryDirectory(dir=work) as folder:
-                report = json.loads((ROOT / REPORT).read_text())
-                rows = report["modules"][0]["configuration_rejections"]
-                case = next(row for row in rows if row["case"] == "reject-argument")
-                if mutation == "remove":
-                    rows.remove(case)
-                else:
-                    del case["observations"]["cauce"]
-                target = Path(folder) / "report.json"
-                target.write_text(json.dumps(report))
-                with self.assertRaisesRegex(ValueError, "missing passing cases for invalid_arguments"):
-                    self.review(target)
+    def test_registry_cannot_promote_saved_registration_or_module(self):
+        mapping = {"status": "verified_equivalent", "verification": {"differential_report": REPORT}}
+        for directive, expected in ((None, "module aggregation"), ("internal", "registration")):
+            with self.subTest(directive=directive), self.assertRaisesRegex(ValueError, expected):
+                AUDIT["coverage"](MODULE, directive, mapping, "oss")

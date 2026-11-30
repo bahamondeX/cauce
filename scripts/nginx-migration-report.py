@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Audit an NGINX config offline and emit a Cauce preview for a bounded HTTP and Stream subset."""
+"""Audit an NGINX config offline and preview bounded HTTP, Stream and SMTP subsets."""
 
 import argparse
 from dataclasses import dataclass, field
@@ -13,6 +13,7 @@ import re
 import stat
 import subprocess
 import tempfile
+from urllib.parse import urlsplit
 
 import yaml
 
@@ -212,6 +213,29 @@ def audit(directives, registry, prefix=()):
         yield from audit(node.children or [], registry, path)
 
 
+HTTP_PREVIEW_BLOCKERS = {
+    "proxy_read_timeout": "proxy_read_timeout governs upstream headers and reads; Cauce requires an independent absolute response-header deadline",
+    "proxy_cache_path": "NGINX disk zones and shared indexes require explicit storage and quota mapping",
+    "proxy_cache": "cache activation requires review of public response admission and invalidation scope",
+    "proxy_cache_key": "NGINX key expressions do not map to Cauce's normalized, route-scoped cache key",
+    "proxy_cache_valid": "NGINX status-based fallback TTL does not map to Cauce's public freshness cap",
+    "proxy_cache_purge": "explicit cache purging does not map to Cauce's successful-write invalidation",
+    "proxy_cache_use_stale": "NGINX stale conditions require manual mapping",
+    "proxy_cache_background_update": "NGINX background refresh requires manual mapping",
+    "proxy_cache_bypass": "NGINX bypass expressions require manual admission mapping",
+    "proxy_no_cache": "NGINX storage predicates require manual admission mapping",
+}
+
+
+def http_preview_blockers(audit_rows):
+    return [
+        {"directive": row["directive"], "source": row["source"], "line": row["line"],
+         "diagnostic": HTTP_PREVIEW_BLOCKERS[row["directive"]]}
+        for row in audit_rows
+        if row["context"] and row["context"][0] == "http" and row["directive"] in HTTP_PREVIEW_BLOCKERS
+    ]
+
+
 def one_value(items, name):
     matches = [node for node in items if node.name == name]
     if len(matches) != 1 or len(matches[0].args) != 1 or matches[0].children is not None:
@@ -305,6 +329,22 @@ def real_ip_preview(items):
             "recursive": recursive == ["on"], "forwarding":"replace"}
 
 
+def empty_gif_preview(nodes):
+    if not any(node.name == "empty_gif" for node in nodes):
+        return None
+    flag = [node for node in nodes if node.name == "empty_gif"]
+    if len(flag) != 1 or flag[0].args or flag[0].children is not None:
+        raise ValueError("empty_gif preview requires one bare location directive")
+    extra = [node for node in nodes if node.name != "empty_gif"]
+    settings = {"type": "empty_gif"}
+    if extra:
+        mode = one_value(extra, "if_modified_since")
+        if len(extra) != 1 or mode not in {"off", "before", "exact"}:
+            raise ValueError("empty_gif preview supports only if_modified_since off, before or exact")
+        settings["if_modified_since"] = mode
+    return settings
+
+
 def direct_preview(nodes):
     if len(nodes) != 1 or nodes[0].name != "return":
         return None
@@ -329,13 +369,41 @@ def direct_preview(nodes):
     return {**content, "body_expression": body}
 
 
+DIRECTORY_PREVIEW = {
+    "random_index": None,
+    "autoindex": "enabled",
+    "autoindex_exact_size": "exact_size",
+    "autoindex_format": "format",
+    "autoindex_localtime": "localtime",
+}
+
+
+def directory_preview(nodes):
+    policy = {}
+    autoindex = {}
+    for name, field in DIRECTORY_PREVIEW.items():
+        if not any(node.name == name for node in nodes):
+            continue
+        value = one_value(nodes, name)
+        choices = {"html", "xml", "json", "jsonp"} if field == "format" else {"on", "off"}
+        if value not in choices:
+            raise ValueError(f"unsupported {name} option")
+        if name == "random_index":
+            policy[name] = value == "on"
+        else:
+            autoindex[field] = value if field == "format" else value == "on"
+    if autoindex:
+        policy["autoindex"] = autoindex
+    return policy
+
+
 def static_preview(nodes, location_mode, location_path):
     fields = {node.name for node in nodes}
     base = fields.intersection({"root", "alias"})
     if not base:
         return None
-    if len(base) != 1 or not fields.issubset({"root", "alias", "index", "try_files"}):
-        raise ValueError("static preview covers a literal root or alias, index and try_files ending in =404")
+    if len(base) != 1 or not fields.issubset({"root", "alias", "index", "try_files", *DIRECTORY_PREVIEW}):
+        raise ValueError("static preview requires a literal root or alias and supported directory policies")
     field, = base
     path = one_value(nodes, field)
     if not re.fullmatch(r"/[A-Za-z0-9_./-]+", path) or any(part in {".", ".."} for part in path.split("/")):
@@ -349,14 +417,20 @@ def static_preview(nodes, location_mode, location_path):
                 or len(index[0].args) > 16
                 or any(not re.fullmatch(r"[A-Za-z0-9_-][A-Za-z0-9_.-]{0,254}", value) for value in index[0].args)):
             raise ValueError("static preview requires literal index filenames")
-        content["index"] = index[0].args
+    directory_policy = directory_preview(nodes)
+    if index:
+        directory_policy["index"] = index[0].args
     tries = [node for node in nodes if node.name == "try_files"]
     if tries:
         if (len(tries) != 1 or tries[0].children is not None
                 or tries[0].args not in (["$uri", "=404"], ["$uri/", "=404"], ["$uri", "$uri/", "=404"])):
             raise ValueError("try_files preview supports only $uri and $uri/ ending in =404")
         content["try_files"] = tries[0].args[:-1]
-    return content
+        if set(directory_policy) - {"index"}:
+            raise ValueError("preview requires manual mapping when directory listings combine with try_files")
+        if index:
+            content["index"] = directory_policy.pop("index")
+    return content, directory_policy
 
 
 def redirect_preview(nodes):
@@ -423,29 +497,181 @@ def listen_preview(items):
     return ipv4_socket(address), tls
 
 
+HTTP_UPSTREAM_PREVIEW = {
+    "proxy_request_buffering": "request_buffer",
+    "proxy_buffering": "response_buffer",
+    "proxy_connect_timeout": "connect_ms",
+    "proxy_socket_keepalive": "socket_keepalive",
+}
+
+
+def http_upstream_preview(nodes, limits):
+    policy = {}
+    for directive, field in HTTP_UPSTREAM_PREVIEW.items():
+        if not any(node.name == directive for node in nodes):
+            continue
+        value = one_value(nodes, directive)
+        if field == "connect_ms":
+            amount = migration_duration(value)
+            if duration_milliseconds(amount) > duration_milliseconds(limits[field]):
+                raise ValueError("HTTP connect timeout exceeds the preview's process limit")
+            policy[field] = amount
+        elif field == "socket_keepalive":
+            flag = value.lower()
+            if flag not in {"on", "off"}:
+                raise ValueError("proxy_socket_keepalive requires on or off")
+            policy[field] = flag
+        elif value == "off":
+            policy[field] = {"mode": "streaming"}
+        else:
+            raise ValueError("buffered NGINX routes require explicit Cauce memory and disk quota selection")
+    return policy
+
+
+def gateway_loopback(node, display):
+    try:
+        address = ipv4_socket(node.args[0])
+        if ipaddress.IPv4Address(address.split(":")[0]) != ipaddress.IPv4Address("127.0.0.1"):
+            raise ValueError()
+    except ValueError:
+        raise PreviewSourceError(node, f"{display} preview requires a literal 127.0.0.1:port destination") from None
+    return address
+
+
+def application_preview(location, mode, nodes, protocol):
+    display = {"fastcgi": "FastCGI", "scgi": "SCGI", "uwsgi": "uWSGI"}[protocol]
+    allowed_params = {
+        "fastcgi": {"DOCUMENT_ROOT", "SCRIPT_FILENAME", "SCRIPT_NAME", "REDIRECT_STATUS"},
+        "scgi": {"SCGI", "SCRIPT_NAME"},
+        "uwsgi": {"SCRIPT_NAME"},
+    }[protocol]
+    modifiers = ("uwsgi_modifier1", "uwsgi_modifier2") if protocol == "uwsgi" else ()
+    if mode != "exact":
+        raise PreviewSourceError(location, f"{display} preview requires an exact literal location")
+    settings, params = {}, {}
+    flags = {f"{protocol}_buffering", f"{protocol}_request_buffering"}
+    if protocol == "fastcgi":
+        flags.add("fastcgi_keep_conn")
+    for node in nodes:
+        if node.children is not None:
+            raise PreviewSourceError(node, f"unsupported {display} preview block")
+        if node.name == f"{protocol}_param":
+            if (len(node.args) != 2 or node.args[0] not in allowed_params):
+                raise PreviewSourceError(node, f"unsupported {display} parameter or modifier")
+            name, value = node.args
+            if name in params:
+                raise PreviewSourceError(node, f"duplicate {display} parameter")
+            params[name] = (node, value)
+        elif node.name in flags.union(modifiers, {f"{protocol}_pass"}) and len(node.args) == 1:
+            if node.name in settings:
+                raise PreviewSourceError(node, f"duplicate {display} directive")
+            settings[node.name] = node
+        else:
+            raise PreviewSourceError(node, f"unsupported directive in {display} preview")
+    for name in sorted(flags):
+        node = settings.get(name)
+        if (node is None and name != "fastcgi_keep_conn") or (node and node.args != ["off"]):
+            raise PreviewSourceError(node or location, f"{display} preview requires {name} off")
+    target = settings[f"{protocol}_pass"]
+    address = gateway_loopback(target, display)
+
+    def parameter(name):
+        if name not in params:
+            raise PreviewSourceError(location, f"{display} preview requires explicit {name}")
+        return params[name]
+
+    def literal_path(value):
+        return (re.fullmatch(r"/[A-Za-z0-9_.-]+(?:/[A-Za-z0-9_.-]+)*", value)
+                and all(part not in {".", ".."} for part in value.split("/")))
+
+    if protocol != "fastcgi":
+        if protocol == "scgi":
+            node, marker = parameter("SCGI")
+            if marker != "1":
+                raise PreviewSourceError(node, "SCGI preview requires SCGI 1")
+        node, name = parameter("SCRIPT_NAME")
+        if len(name) > 256 or not literal_path(name):
+            raise PreviewSourceError(node, f"{display} SCRIPT_NAME must be a literal absolute URI path")
+        application = dict(script_name=name)
+        for modifier in modifiers:
+            if node := settings.get(modifier):
+                value = node.args[0]
+                if not re.fullmatch(r"[0-9]{1,3}", value) or int(value) > 255:
+                    raise PreviewSourceError(node, f"{modifier} requires a literal integer from 0 to 255")
+                application[modifier.removeprefix("uwsgi_")] = int(value)
+        return address, application
+
+    node, root = parameter("DOCUMENT_ROOT")
+    if len(root) > 1024 or not literal_path(root):
+        raise PreviewSourceError(node, "FastCGI DOCUMENT_ROOT must be a literal absolute directory")
+    node, filename = parameter("SCRIPT_FILENAME")
+    script = filename.removeprefix(root + "/")
+    if (not filename.startswith(root + "/") or len(script) > 256
+            or not literal_path(filename) or not script.endswith(".php")):
+        raise PreviewSourceError(node, "FastCGI SCRIPT_FILENAME must name a fixed PHP script inside DOCUMENT_ROOT")
+    node, name = parameter("SCRIPT_NAME")
+    if len(name) > 256 or not literal_path(name):
+        raise PreviewSourceError(node, "FastCGI SCRIPT_NAME must be a literal absolute URI path")
+    node, redirect = parameter("REDIRECT_STATUS")
+    if redirect != "200":
+        raise PreviewSourceError(node, "FastCGI preview requires REDIRECT_STATUS 200")
+    return address, dict(document_root=root, script=script, script_name=name, keep_connection=False)
+
+
+def memcached_preview(location, mode, nodes):
+    if mode != "exact":
+        raise PreviewSourceError(location, "Memcached preview requires an exact literal location")
+    settings = {}
+    for node in nodes:
+        if node.children is not None or node.name not in {"set", "memcached_pass"}:
+            raise PreviewSourceError(node, "unsupported directive in Memcached preview")
+        if node.name in settings:
+            raise PreviewSourceError(node, "duplicate Memcached directive or key assignment")
+        settings[node.name] = node
+
+    target = settings["memcached_pass"]
+    if len(target.args) != 1:
+        raise PreviewSourceError(target, "Memcached preview requires one literal destination")
+    assignment = settings.get("set")
+    if (not assignment or len(assignment.args) != 2 or assignment.args[0] != "$memcached_key"
+            or not re.fullmatch(r"[A-Za-z0-9_-]{1,250}", assignment.args[1])):
+        raise PreviewSourceError(assignment or location,
+                                 "Memcached preview requires one literal ASCII $memcached_key assignment")
+    return gateway_loopback(target, "Memcached"), assignment.args[1]
+
+
 def http_preview(directives, route_mappings):
     http = [d for d in directives if d.name == "http" and d.children is not None and not d.args]
     events = [d for d in directives if d.name == "events" and d.children == [] and not d.args]
     if len(http) != 1 or len(events) > 1 or len(http) + len(events) != len(directives):
         raise ValueError("preview supports one HTTP block and an optional empty events block")
-    inherited_names = {"set_real_ip_from", "real_ip_header", "real_ip_recursive"} | TLS_PREVIEW_DIRECTIVES
+    inherited_names = {"set_real_ip_from", "real_ip_header", "real_ip_recursive", "proxy_socket_keepalive"} | TLS_PREVIEW_DIRECTIVES
     inherited = [node for node in http[0].children if node.name in inherited_names]
     servers = [node for node in http[0].children if node.name not in inherited_names]
     if len(servers) != 1 or servers[0].name != "server" or servers[0].args or servers[0].children is None:
-        raise ValueError("preview supports one HTTP server and literal inherited TLS or real-IP policy")
+        source = next((node for node in servers if node.name != "server"), http[0])
+        raise PreviewSourceError(source, "preview supports one HTTP server and literal inherited TLS or real-IP policy")
     local = {node.name for node in servers[0].children}
     items = [node for node in inherited if node.name not in local] + servers[0].children
     listener, tls = listen_preview(items)
     hosts = server_names(items)
     locations = [node for node in items if node.name == "location"]
-    allowed = {"listen", "server_name", "location", "set_real_ip_from", "real_ip_header", "real_ip_recursive"} | TLS_PREVIEW_DIRECTIVES
-    if not locations or any(item.name not in allowed for item in items):
-        raise ValueError("preview supports listen, server_name, literal locations and real-IP or TLS policy")
+    allowed = {"listen", "server_name", "location", "set_real_ip_from", "real_ip_header",
+               "real_ip_recursive", "proxy_socket_keepalive"} | TLS_PREVIEW_DIRECTIVES
+    unsupported = next((item for item in items if item.name not in allowed), None)
+    if not locations or unsupported:
+        raise PreviewSourceError(unsupported or servers[0],
+                                 "preview supports listen, server_name, literal locations and real-IP or TLS policy")
     config = yaml.safe_load((ROOT / "examples/cauce.yaml").read_text())
     proxy = config["proxy"]
     if listener == proxy["admin"]:
         raise ValueError("preview listener conflicts with the default admin socket")
     proxy.update(listen=listener, routes=[], upstreams=[])
+    keepalive = [node for node in inherited if node.name == "proxy_socket_keepalive"]
+    policy = http_upstream_preview(keepalive, proxy["limits"])
+    local_keepalive = [node for node in servers[0].children if node.name == "proxy_socket_keepalive"]
+    policy.update(http_upstream_preview(local_keepalive, proxy["limits"]))
+    proxy["http_policy"] = {"upstream": {"socket_keepalive": policy.get("socket_keepalive", "off")}}
     if tls is not None:
         proxy["tls"] = tls
     if identity := real_ip_preview(items):
@@ -462,7 +688,7 @@ def http_preview(directives, route_mappings):
             mode = {"=": "exact", "^~": "prefix_no_regex"}.get(location.args[0])
         if (mode is None or location.children is None
                 or not re.fullmatch(r"/[A-Za-z0-9_~./-]{0,255}", location.args[-1])):
-            raise ValueError(f"preview requires a literal location at line {location.line}")
+            raise PreviewSourceError(location, "preview requires a literal location")
         path = location.args[-1]
         key = (tuple(parents.values()), path, mode == "exact")
         if (key in paths or "//" in path or any(p in {".", ".."} for p in path.split("/"))
@@ -498,28 +724,49 @@ def http_preview(directives, route_mappings):
         if len(additions) > 16 or sum(len(row["name"]) + len(row["value"]) + 4 for row in additions) > 4096:
             raise ValueError("preview response header additions exceed the Cauce edit or byte budget")
         effective_additions = additions or (inherited_additions if inherit_mode == "on" else [])
-        content = direct_preview(directives) or static_preview(directives, mode, path)
+        application = memcached_key = None
+        gateway = next((node for node in directives if node.name in {"fastcgi_pass", "scgi_pass", "uwsgi_pass", "memcached_pass"}), None)
+        protocol = "http"
+        if gateway:
+            if depth or len(directives) != len(location.children):
+                unsupported = next((node for node in location.children if node not in directives), location)
+                raise PreviewSourceError(unsupported, "application preview requires a standalone location without other policies")
+            protocol = gateway.name.removesuffix("_pass")
+            if protocol == "memcached":
+                address, memcached_key = memcached_preview(location, mode, directives)
+            else:
+                address, application = application_preview(location, mode, directives, protocol)
+        content = empty_gif_preview(directives) or direct_preview(directives)
+        directory_policy = {}
+        if not content:
+            static = static_preview(directives, mode, path)
+            if static:
+                content, directory_policy = static
         action = None if content else redirect_preview(directives)
         if action is not None and effective_additions:
             raise ValueError("response header additions on redirect actions require manual mapping")
         policy = None
+        upstream_policy = {}
         upstreams = []
         if action is None and content is None:
-            if any(node.name in {"fastcgi_pass", "uwsgi_pass", "scgi_pass"} for node in directives):
-                raise ValueError("application gateway preview requires manual endpoint and parameter mapping")
-            target = one_value(directives, "proxy_pass")
-            policy = header_preview(directives)
-            if not target.startswith("http://"):
-                raise ValueError("preview requires clear HTTP IPv4 upstreams")
-            address = ipv4_socket(target.removeprefix("http://"))
-            if address not in endpoints:
+            if gateway is None:
+                target = one_value(directives, "proxy_pass")
+                upstream_policy = http_upstream_preview(directives, proxy["limits"])
+                policy = header_preview([node for node in directives if node.name not in HTTP_UPSTREAM_PREVIEW])
+                if not target.startswith("http://"):
+                    raise ValueError("preview requires clear HTTP IPv4 upstreams")
+                address = ipv4_socket(target.removeprefix("http://"))
+            key = (protocol, address)
+            if key not in endpoints:
                 endpoint = f"origin{len(endpoints) + 1}"
-                endpoints[address] = endpoint
-                proxy["upstreams"].append(
-                    dict(id=endpoint, address=address, host=address, isolation="migration",
-                         connections=32, idle_connections=16, failure_backoff_ms="500ms")
-                )
-            upstreams = [endpoints[address]]
+                endpoints[key] = endpoint
+                upstream = dict(id=endpoint, address=address, host=address, isolation="migration",
+                                connections=32, idle_connections=0 if gateway else 16,
+                                failure_backoff_ms="500ms")
+                if gateway:
+                    upstream["protocol"] = protocol
+                proxy["upstreams"].append(upstream)
+            upstreams = [endpoints[key]]
         effective_headers = {**inherited_headers, **(policy or {})}
         current = {}
         for host in hosts:
@@ -532,10 +779,18 @@ def http_preview(directives, route_mappings):
                     row["parent"] = parents[authority]
                 if private:
                     row["internal"] = True
+                if application:
+                    row["application"] = application
+                if memcached_key is not None:
+                    row["memcached_key"] = memcached_key
                 if content:
                     row["content"] = content
                 if action:
                     row["action"] = action
+                if directory_policy or upstream_policy:
+                    row["http_policy"] = dict(directory_policy)
+                    if upstream_policy:
+                        row["http_policy"]["upstream"] = upstream_policy
                 if effective_headers:
                     row["headers"] = effective_headers if upstreams else {}
                 if effective_additions or inherited_additions:
@@ -561,18 +816,72 @@ def stream_address(value):
     return ipv4_socket(value)
 
 
+STREAM_TERMINATION_DIRECTIVES = {"ssl_certificate", "ssl_certificate_key", "ssl_protocols", "ssl_alpn"}
+
+
+def stream_tls_fields(nodes):
+    fields = {}
+    for node in nodes:
+        if node.name not in STREAM_TERMINATION_DIRECTIVES or node.children is not None:
+            raise PreviewSourceError(node, "unsupported Stream TLS directive or block")
+        if node.name in fields:
+            raise PreviewSourceError(node, f"duplicate Stream TLS {node.name} declaration")
+        if node.name == "ssl_alpn":
+            if (not 1 <= len(node.args) <= 32 or len(set(node.args)) != len(node.args)
+                    or any(not 1 <= len(value.encode()) <= 255 or not value.isprintable()
+                           or "$" in value or "\\" in value for value in node.args)):
+                raise PreviewSourceError(node, "Stream ssl_alpn requires 1 to 32 unique literal IDs of 1 to 255 bytes")
+        elif node.name == "ssl_protocols":
+            if (not node.args or len(set(node.args)) != len(node.args)
+                    or set(node.args) - {"TLSv1.2", "TLSv1.3"}):
+                raise PreviewSourceError(node, "Stream TLS preview supports explicit TLSv1.2 and TLSv1.3")
+        elif len(node.args) != 1 or not re.fullmatch(r"/[A-Za-z0-9_./-]+", node.args[0]):
+            raise PreviewSourceError(node, f"Stream TLS requires one absolute literal {node.name} path")
+        fields[node.name] = node
+    return fields
+
+
+def stream_tls_listener(entries, listen, inherited, listeners):
+    if listen.args[1:] != ["ssl"]:
+        raise PreviewSourceError(listen, "Stream TLS termination requires listen with only the ssl flag")
+    local = stream_tls_fields([node for node in entries if node.name not in {"listen", "proxy_pass"}])
+    effective = inherited | local
+    required = {"ssl_certificate", "ssl_certificate_key", "ssl_protocols", "ssl_alpn"}
+    if required - effective.keys():
+        missing = ", ".join(sorted(required - effective.keys()))
+        raise PreviewSourceError(listen, f"Stream TLS listener requires explicit {missing}")
+    try:
+        address, tls = listen_preview([listen, *effective.values()])
+    except ValueError as error:
+        raise PreviewSourceError(listen, str(error)) from None
+    proxies = [node for node in entries if node.name == "proxy_pass"]
+    try:
+        endpoint = stream_address(one_value(proxies, "proxy_pass"))
+    except ValueError as error:
+        raise PreviewSourceError(proxies[0] if proxies else listen, str(error)) from None
+    group = f"stream{len(listeners['upstreams']) + 1}"
+    listeners["upstreams"].append({"id": group, "endpoints": [{"address": endpoint}]})
+    listeners["tcp"].append({"listen": address, "upstream": group, "tls": tls,
+                             "tls_alpn": effective["ssl_alpn"].args})
+
+
 def stream_preview(block, proxy):
-    if not 1 <= len(block.children) <= 64:
+    servers = [node for node in block.children if node.name == "server"]
+    if not 1 <= len(servers) <= 64:
         raise ValueError("stream preview requires one to 64 server blocks")
+    inherited = stream_tls_fields([node for node in block.children if node.name != "server"])
     listeners = {"upstreams": [], "tcp": [], "udp": [], "tls_passthrough": []}
-    for server in block.children:
-        if server.name != "server" or server.args or server.children is None:
+    for server in servers:
+        if server.args or server.children is None:
             raise ValueError("stream preview requires literal server blocks")
         entries = server.children
         found = [node for node in entries if node.name == "listen"]
         if len(found) != 1 or not found[0].args or found[0].children is not None:
-            raise ValueError("stream preview requires one literal listen per server")
+            raise PreviewSourceError(found[0] if found else server, "stream preview requires one literal listen per server")
         address, *flags = found[0].args
+        if "ssl" in flags or inherited or any(node.name in STREAM_TERMINATION_DIRECTIVES for node in entries):
+            stream_tls_listener(entries, found[0], inherited, listeners)
+            continue
         allowed_flags = {"udp", "proxy_protocol", "reuseport"}
         if set(flags) - allowed_flags or len(set(flags)) != len(flags):
             raise ValueError("unsupported stream listener option")
@@ -644,19 +953,220 @@ def stream_preview(block, proxy):
     proxy["stream"] = {key: rows for key, rows in listeners.items() if rows}
 
 
+def duration_milliseconds(value):
+    if isinstance(value, int):
+        return value
+    amount, unit = re.fullmatch(r"([0-9]+)(ms|s|m|h)", value).groups()
+    return int(amount) * {"ms": 1, "s": 1000, "m": 60_000, "h": 3_600_000}[unit]
+
+
 def migration_duration(value):
     match = re.fullmatch(r"([0-9]{1,8})(ms|s|m|h)?", value)
     if not match:
-        raise ValueError("stream preview requires a positive duration")
+        raise ValueError("preview requires a positive duration")
     amount, unit = int(match[1]), match[2] or "s"
     if not 1 <= amount * {"ms":1, "s":1000, "m":60_000, "h":3_600_000}[unit] <= 86_400_000:
-        raise ValueError("stream preview duration is out of range")
+        raise ValueError("preview duration is out of range")
     return f"{amount}{unit}"
 
 
-def preview(directives, route_mappings):
-    if any(node.name == "mail" for node in directives):
-        raise ValueError("mail preview requires a manually verified authentication service and backend allowlist")
+class PreviewSourceError(ValueError):
+    def __init__(self, node, message):
+        super().__init__(message)
+        self.location = {"source": node.source, "line": node.line}
+
+
+def mail_fields(nodes, allowed):
+    fields = {}
+    for node in nodes:
+        if node.name not in allowed or node.children is not None:
+            name = node.name if IDENTIFIER.fullmatch(node.name) else "<unknown>"
+            raise PreviewSourceError(node, f"unsupported Mail directive or block: {name}")
+        if node.name in fields or not node.args or any("$" in value or "\\" in value for value in node.args):
+            raise PreviewSourceError(node, f"Mail preview requires one literal {node.name} declaration")
+        if node.name not in {"listen", "smtp_auth"} and len(node.args) != 1:
+            raise PreviewSourceError(node, f"Mail preview requires one value for {node.name}")
+        if node.name == "starttls" and node.args[0] not in {"only", "off", "on"}:
+            raise PreviewSourceError(node, "unsupported Mail starttls value")
+        if node.name == "xclient" and node.args != ["off"]:
+            raise PreviewSourceError(node, "Mail preview supports only explicit xclient off")
+        fields[node.name] = node
+    return fields
+
+
+def smtp_inputs(path, block):
+    if path is None:
+        raise PreviewSourceError(block, "Mail preview requires --smtp-inputs with explicit certificates, auth HTTP and backend allowlists")
+
+    def unique_object(pairs):
+        result = dict(pairs)
+        if len(result) != len(pairs):
+            raise ValueError("duplicate SMTP input")
+        return result
+
+    try:
+        fd = os.open(path, os.O_RDONLY | os.O_NONBLOCK | os.O_NOFOLLOW)
+        with os.fdopen(fd, "rb") as stream:
+            if not stat.S_ISREG(os.fstat(stream.fileno()).st_mode):
+                raise ValueError("SMTP inputs must be a regular file")
+            data = stream.read(MAX_BYTES + 1)
+        if len(data) > MAX_BYTES:
+            raise ValueError("SMTP inputs exceed the byte limit")
+        settings = json.loads(data, object_pairs_hook=unique_object)
+    except (OSError, ValueError, RecursionError):
+        raise PreviewSourceError(block, "cannot read a bounded, unambiguous SMTP inputs JSON object") from None
+    if not isinstance(settings, dict):
+        raise PreviewSourceError(block, "SMTP inputs must map listeners to explicit settings")
+    return settings
+
+
+def smtp_absolute_path(value):
+    return isinstance(value, str) and re.fullmatch(r"/[A-Za-z0-9/._-]{1,1023}", value) is not None
+
+
+def smtp_dns_name(value):
+    if not isinstance(value, str) or not value.isascii() or len(value) > 253:
+        return False
+    labels = value.lower().split(".")
+    return all(map(DNS_LABEL.fullmatch, labels)) and not labels[-1].isdigit()
+
+
+def smtp_backends(targets, node):
+    if not isinstance(targets, list) or not 1 <= len(targets) <= 64:
+        raise PreviewSourceError(node, "SMTP inputs require a nonempty explicit backend allowlist")
+    backends = []
+    seen = set()
+    for target in targets:
+        address_input = target.get("address") if isinstance(target, dict) else target
+        try:
+            if not isinstance(address_input, str):
+                raise ValueError
+            address = stream_address(address_input)
+            ip = ipaddress.ip_address(address.rsplit(":", 1)[0].strip("[]"))
+            if ip.is_unspecified or ip.is_multicast or getattr(ip, "ipv4_mapped", None) or address in seen:
+                raise ValueError
+        except ValueError:
+            raise PreviewSourceError(node, "SMTP backend preview requires distinct literal unicast IP:port sockets") from None
+        seen.add(address)
+        if isinstance(target, str):
+            if not ip.is_loopback:
+                raise PreviewSourceError(node, "non-loopback SMTP backend requires explicit TLS settings")
+            backends.append({"address": address})
+            continue
+        if set(target) - {"address", "tls_mode", "tls"}:
+            raise PreviewSourceError(node, "unsupported SMTP backend input field")
+        tls = target.get("tls")
+        if not isinstance(tls, dict):
+            raise PreviewSourceError(node, "SMTP backend requires explicit TLS settings")
+        if target.get("tls_mode") != "implicit":
+            raise PreviewSourceError(node, "SMTP backend preview requires explicit tls_mode implicit")
+        if set(tls) - {"ca_file", "server_name"}:
+            raise PreviewSourceError(node, "unsupported SMTP backend TLS input field")
+        if not smtp_absolute_path(tls.get("ca_file")):
+            raise PreviewSourceError(node, "SMTP backend TLS requires an explicit absolute ca_file")
+        if not smtp_dns_name(tls.get("server_name")):
+            raise PreviewSourceError(node, "SMTP backend TLS requires an explicit DNS server_name")
+        backends.append({"address": address, "tls_mode": "implicit",
+                         "tls": {"ca_file": tls["ca_file"], "server_name": tls["server_name"].lower()}})
+    return backends
+
+
+def smtp_listener_inputs(settings, node):
+    fields = {"cert_file", "key_file", "auth_http", "backends"}
+    if not isinstance(settings, dict) or set(settings) != fields:
+        raise PreviewSourceError(node, "SMTP listener requires explicit cert_file, key_file, auth_http and backends")
+    for name in ("cert_file", "key_file"):
+        value = settings[name]
+        if not smtp_absolute_path(value):
+            raise PreviewSourceError(node, f"SMTP inputs require a literal absolute {name} path")
+    auth = settings["auth_http"]
+    try:
+        if not isinstance(auth, str) or not re.fullmatch(r"[!-~]{1,2048}", auth):
+            raise ValueError
+        url = urlsplit(auth)
+        if (not url.hostname or url.username is not None or url.password is not None
+                or any(char in auth for char in "?#$\\") or url.port == 0
+                or url.scheme not in {"https", "http"}
+                or (url.scheme == "http" and not ipaddress.ip_address(url.hostname).is_loopback)):
+            raise ValueError
+    except ValueError:
+        raise PreviewSourceError(node, "SMTP auth_http requires a literal HTTPS URL or loopback HTTP URL without credentials, query or fragment") from None
+    return {"tls": {name: settings[name] for name in ("cert_file", "key_file")},
+            "auth_http": auth, "backends": smtp_backends(settings["backends"], node)}
+
+
+def mail_preview(directives, block, inputs_path, mail_mappings):
+    other = [node for node in directives if node is not block]
+    for node in other:
+        if node.name != "events" or node.args or node.children != [] or len(other) > 1:
+            raise PreviewSourceError(node, "SMTP preview supports one Mail block and optional empty events")
+    if block.args or block.children is None:
+        raise PreviewSourceError(block, "SMTP preview requires a literal Mail block")
+    servers = [node for node in block.children if node.name == "server"]
+    if not 1 <= len(servers) <= 16:
+        raise PreviewSourceError(block, "SMTP preview requires one to 16 server blocks")
+    allowed = {"starttls", "server_name", "smtp_auth", "ssl_certificate", "ssl_certificate_key",
+               "auth_http", "xclient"}
+    inherited = mail_fields([node for node in block.children if node.name != "server"], allowed)
+    config = yaml.safe_load((ROOT / "examples/mail.yaml").read_text())
+    proxy = config["proxy"]
+    proxy["mail"] = []
+    settings = None
+    seen = set()
+    for server in servers:
+        if server.args or server.children is None:
+            raise PreviewSourceError(server, "SMTP preview requires a literal server block")
+        local = mail_fields(server.children, allowed | {"listen", "protocol"})
+        effective = inherited | local
+        if "protocol" not in local or local["protocol"].args != ["smtp"]:
+            raise PreviewSourceError(local.get("protocol", server), "Mail preview requires explicit protocol smtp")
+        listen = local.get("listen")
+        if listen is None or listen.args[1:] not in ([], ["ssl"]):
+            raise PreviewSourceError(listen or server, "SMTP preview supports a literal listen with optional ssl")
+        try:
+            address = stream_address(listen.args[0])
+            ip = ipaddress.ip_address(address.rsplit(":", 1)[0].strip("[]"))
+            if ip.is_unspecified or ip.is_multicast or getattr(ip, "ipv4_mapped", None):
+                raise ValueError
+        except ValueError:
+            raise PreviewSourceError(listen, "SMTP preview requires an explicit unicast IP:port listener") from None
+        if address in seen or address == proxy["admin"]:
+            raise PreviewSourceError(listen, "SMTP listener duplicates another preview socket")
+        seen.add(address)
+        starttls = effective.get("starttls")
+        mode = starttls.args[0] if starttls else "off"
+        implicit = listen.args[1:] == ["ssl"]
+        if (mode, implicit) not in {("only", False), ("off", True)}:
+            raise PreviewSourceError(starttls or listen, "SMTP preview supports starttls only or listen ssl with effective starttls off")
+        identity = effective.get("server_name")
+        hostname = identity.args[0] if identity else ""
+        if not smtp_dns_name(hostname):
+            raise PreviewSourceError(identity or server, "SMTP preview requires an explicit literal DNS server_name")
+        auth = effective.get("smtp_auth")
+        mechanisms = [value.lower() for value in auth.args] if auth else []
+        if not mechanisms or set(mechanisms) - {"plain", "login"} or len(mechanisms) != len(set(mechanisms)):
+            raise PreviewSourceError(auth or server, "SMTP preview requires explicit unique smtp_auth plain or login")
+        if settings is None:
+            settings = smtp_inputs(inputs_path, block)
+        explicit = smtp_listener_inputs(settings.get(address), listen)
+        tls_mode = "implicit" if implicit else "starttls"
+        proxy["mail"].append({"listen": address, "protocol": "smtp", "server_name": hostname.lower(),
+                              "tls_mode": tls_mode, "auth_mechanisms": mechanisms, **explicit})
+        mode_source = starttls or listen
+        mail_mappings.append({"source": listen.source, "line": listen.line, "listener": address,
+                              "tls_mode": tls_mode, "mode_source": mode_source.source,
+                              "mode_line": mode_source.line,
+                              "mode_origin": "default" if starttls is None else
+                                             "local" if "starttls" in local else "inherited"})
+    if settings.keys() != seen:
+        raise PreviewSourceError(block, "SMTP inputs must name exactly the preview listeners")
+    return config
+
+
+def preview(directives, route_mappings, mail_mappings, smtp_inputs_path):
+    mail = next((node for node in directives if node.name == "mail"), None)
+    if mail:
+        return mail_preview(directives, mail, smtp_inputs_path, mail_mappings)
     streams = [node for node in directives if node.name == "stream"]
     if not streams:
         return http_preview(directives, route_mappings)
@@ -679,6 +1189,7 @@ def main():
     parser.add_argument("--preview", type=Path, help="Write a new review-only Cauce YAML file for the supported subset")
     parser.add_argument("--include-root", type=Path, help="Expand local includes rooted at the NGINX configuration prefix")
     parser.add_argument("--validate-bin", type=Path, help="Validate generated YAML with this Cauce binary before publishing")
+    parser.add_argument("--smtp-inputs", type=Path, help="Read explicit SMTP inputs by listener from a local JSON file")
     args = parser.parse_args()
     try:
         directives, files, includes = expanded_config(args.config, args.include_root)
@@ -711,10 +1222,13 @@ def main():
                   "TLS previews use one server certificate and rustls defaults for chain verification and resumption. Review SNI mappings and required client certificates.",
                   "Review socket exposure and the loopback admin listener before deployment.",
               ]}
-    if args.preview:
+    if args.preview and (blockers := http_preview_blockers(report["directives"])):
+        report["preview"] = {"status": "unavailable", "confidence": "unsupported_subset",
+                             **blockers[0], "blockers": blockers}
+    elif args.preview:
         try:
-            route_mappings = []
-            config = preview(directives, route_mappings)
+            route_mappings, mail_mappings = [], []
+            config = preview(directives, route_mappings, mail_mappings, args.smtp_inputs)
             with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=args.preview.parent,
                                              prefix=".cauce-preview-", suffix=".yaml") as output:
                 yaml.safe_dump(config, output, sort_keys=False)
@@ -723,17 +1237,26 @@ def main():
                     validation = subprocess.run([str(args.validate_bin.resolve()), "check", output.name],
                                                 capture_output=True, timeout=15, check=False)
                     if validation.returncode:
-                        raise ValueError("generated configuration was rejected by cauce check")
+                        reason = "generated configuration was rejected by cauce check"
+                        if any("tls_alpn" in row for row in config["proxy"].get("stream", {}).get("tcp", [])):
+                            source = next(node for node in directives if node.name == "stream")
+                            raise PreviewSourceError(source, reason)
+                        raise ValueError(reason)
                 os.link(output.name, args.preview)
             proxy = config["proxy"]
             web = any(route.get("content", {}).get("type") == "static" for route in proxy.get("routes", []))
             stream = "stream" in proxy
-            profile = "full" if web and stream else "network" if stream else "web" if web else "core"
+            application = any("application" in route or "memcached_key" in route for route in proxy.get("routes", []))
+            profiles = [name for name, present in (("web", web), ("network", stream),
+                                                  ("application", application)) if present]
+            profile = "full" if mail_mappings or len(profiles) > 1 else next(iter(profiles), "core")
             report["preview"] = {"status": "generated_for_review", "confidence": "manual_review",
                                  "minimum_distribution_profile": profile,
                                  "route_mappings": route_mappings,
                                  "validation": ["cauce", "check", str(args.preview)],
                                  "validated": args.validate_bin is not None}
+            if mail_mappings:
+                report["preview"]["mail_mappings"] = mail_mappings
         except (OSError, ValueError, subprocess.TimeoutExpired) as error:
             if isinstance(error, FileExistsError):
                 reason = "output path already exists"
@@ -745,6 +1268,8 @@ def main():
                 reason = str(error)
             report["preview"] = {"status": "unavailable", "confidence": "unsupported_subset",
                                  "diagnostic": reason}
+            if isinstance(error, PreviewSourceError):
+                report["preview"].update(error.location)
     print(json.dumps(report, indent=2))
     if args.preview and report["preview"]["status"] != "generated_for_review":
         return 1

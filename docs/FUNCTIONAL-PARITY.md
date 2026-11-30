@@ -6,6 +6,34 @@ configure options and observable behaviors. Official add-ons are
 listed separately. A directive stays partial until its documented
 semantics are covered.
 
+## Milestone 16B upstream contracts
+
+The controlled release passed 394 requests and 88 configuration rejections across 55 registration contracts. The five independent module interaction suites passed 19 further requests. Six registrations and the empty GIF module retained full qualification. Ten scoped visibility contracts cover inherited hide and pass lists, case-insensitive names and exact repeated-field order on five adapters. Four scoped cache contracts cover expired-entry validator selection, unconditional replacement, renewal and filtered cache hits. [Release dashboard](../compatibility/evidence/milestone-16b/release-dashboard.json) [Wire observations](../compatibility/evidence/milestone-16b/qualification-bundle.json)
+
+The application read-timeout contracts retain their streaming and progressive scopes. On a mid-body buffered stall the two runtimes can deliver different byte counts before truncation. Protected upstream fields, exact event-pipe behavior, cache admission differences and remaining lifecycle obligations stay open. [Contracts](../compatibility/verification-manifests.json) [Rejected runs](../compatibility/evidence/milestone-16b/rejected-runs.json)
+
+## Milestone 16A.2 filter and authorization contracts
+
+The controlled Full build requalified `empty_gif` and the five upstream socket-keepalive registrations. The full empty GIF module remains qualified. Access, authorization subrequests, header filters, and streaming substitution each passed a separate scoped interaction contract. The fixed inventory has 35 scoped registration passes and six full registrations. [Release dashboard](../compatibility/evidence/milestone-16a2/release-dashboard.json)
+
+New runtime evidence covers bounded child assignment expressions, HTTP/1.1 and HTTP/2 trailer comparison, selected expiration behavior, substitution across chunks, and bounded SSI commands. HTTP/3 trailer delivery and composed cache isolation also have independent Cauce interoperability fixtures. Open obligations distinguish reference behavior from the native privacy and resource policy. [Controlled proof bundle](../compatibility/evidence/milestone-16a2/qualification-bundle.json) [Contracts](../compatibility/verification-manifests.json)
+
+## Milestone 16A module qualification
+
+One controlled Full build and one extended NGINX OSS 1.30.8 build ran 25 registration contracts. The first fully qualified module, `ngx_http_empty_gif_module`, matched its fixed GIF bytes and metadata, conditional and range behavior, method handling and configuration rejection. Its separate seven-request interaction contract covered nested locations, authorization, error-page delivery and reload. The five upstream socket-keepalive registrations also qualified. [Dashboard](../compatibility/evidence/milestone-16a/release-dashboard.json) [Raw comparison bundle](../compatibility/evidence/milestone-16a/qualification-bundle.json)
+
+Six new scoped contracts cover index, random index and the four autoindex registrations. The three addition contracts also cover field inheritance and resets. Their remaining deployment and representation interactions are recorded per registration. [Contracts](../compatibility/verification-manifests.json)
+
+## Milestone 13B upstream qualification
+
+The Full runtime at `51cbc17b11ade56e6da866bf2689e237dde6c4a7` fully qualified the FastCGI and SCGI TCP socket keepalive registrations in controlled live comparisons with the pinned reference. The fixtures exercised TCP flags, Unix sockets, defaults, inheritance, rejection, reload and FastCGI connection reuse. Cauce materializes the reference default of off in effective YAML for these comparisons. Native Cauce defaults retain their existing TCP keepalive timers. [Live dashboard](../compatibility/evidence/milestone-13b/release-dashboard.json) [Portable observations](../compatibility/evidence/milestone-13b/qualification-bundle.json)
+
+Ten further registrations passed within scope. HTTP Proxy and gRPC socket keepalive retain TLS and pooling obligations. uWSGI retains a secure transport obligation. The application read-timeout contracts have an opt-in reference header timer and body timer coalescing, with wider reference duration grammar, buffered backpressure and lifecycle interactions still open. The fixed inventory covers 754 registrations and is maintained independently of release qualification. [Open obligations](../compatibility/verification-manifests.json)
+
+## Milestone 13 upstream batch
+
+The fixed inventory still contains 754 OSS registrations. Milestone 13 adds 15 partial mappings, bringing the total to 156 partial, 1 mapped but unimplemented and 597 unmapped. Seven registration contracts passed controlled live comparisons in their declared scope. Each still has open obligations, so current-release qualification remains zero. The extended Darwin and Linux references each completed all 907 scalar parser probes. [Registration manifests](../compatibility/verification-manifests.json) [Upstream policy evidence](UPSTREAM-POLICY-ENGINE.md)
+
 ## Milestone 3 routing slice
 
 Cauce selects a virtual host by exact authority, longest leading wildcard
@@ -215,9 +243,17 @@ The fixed denominator and exact-equivalence count remain unchanged.
 
 ## Milestone 11 registration proof
 
-HTTP core `internal` is the first verified-equivalent registration.
+Milestone 11 recorded HTTP core `internal` as verified equivalent. Milestone 12 reclassified it as partial after auditing the other internal entry mechanisms.
 Its manifest requires independent execution of argument, context,
 default, inheritance, rewrite and reload cases. The parent module
 remains partial. The registry keeps directive, module, configure and
 add-on assessments separate.
 [Proof and scope](PERFORMANCE-MILESTONE-11.md).
+
+## Milestone 12 directive proof
+
+The exact-runtime comparisons passed for the covered behavior of `internal`, `default_type`, `add_header_inherit` and `map`. Each reviewed contract retains its remaining obligations. The reviewed inventory now includes 180 parser or semantic subsets. [Milestone 12 evidence and counts](MILESTONE-12-SEMANTIC-COMPILER.md).
+
+## Milestone 14 execution contracts
+
+The retained Full runtime recorded 2 fully qualified registrations and 16 scoped passes. The new scoped contracts cover error pages, recursive error pages, authorization subrequests and the addition filter registrations. The internal fixture retains all prior cases and adds URI error-page, terminal try_files and relative index entry. HTTP Proxy keepalive adds HTTP/1.1 TLS socket and reuse observations. HTTP/2 reuse remains open. [Controlled release dashboard](../compatibility/evidence/milestone-14/release-dashboard.json)

@@ -552,7 +552,12 @@ mod tests {
         });
         let mut route = g.config.routes[0].clone();
         route.upstreams = vec![e.config.id.clone()];
-        assert!(g.select(&route, "127.0.0.1".parse().unwrap()).is_none());
+        assert!(g
+            .select(
+                &route,
+                crate::identity::Peer::Ip("127.0.0.1".parse().unwrap())
+            )
+            .is_none());
         let runner = start(&g).unwrap();
         for expected in [true, false, true] {
             ready.store(expected, Ordering::Release);
@@ -564,7 +569,11 @@ mod tests {
             .await
             .unwrap();
             assert_eq!(
-                g.select(&route, "127.0.0.1".parse().unwrap()).is_some(),
+                g.select(
+                    &route,
+                    crate::identity::Peer::Ip("127.0.0.1".parse().unwrap())
+                )
+                .is_some(),
                 expected
             );
         }

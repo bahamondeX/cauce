@@ -106,6 +106,111 @@ class Rotation(unittest.TestCase):
             with self.subTest(pool=strategy), tempfile.TemporaryDirectory() as tmp:
                 self.exercise(Path(tmp), strategy)
 
+    def test_active_stream_health_recovers_from_dns_failure(self):
+        dns = self.launch(socketserver.UDPServer(("127.0.0.1", 0), Dns))
+        dns.family = None
+        primary = self.launch(TCP(("127.0.0.1", 0), Echo))
+        backup = self.launch(TCP(("127.0.0.1", 0), Echo))
+        primary.marker, backup.marker = b"P", b"B"
+        listener = port()
+        config = settings()
+        config.pop("listen")
+        config.update(
+            admin=f"127.0.0.1:{port()}", routes=[], upstreams=[],
+            dns={"servers": [f"127.0.0.1:{dns.server_address[1]}"],
+                 "timeout_ms": 100, "failure_cooldown_ms": 100},
+            stream={
+                "upstreams": [{
+                    "id": "target", "active_health": {"interval_ms": 100, "timeout_ms": 100,
+                                                        "failures": 2, "successes": 2},
+                    "endpoints": [
+                        {"dns_address": f"recover.test:{primary.server_address[1]}"},
+                        {"address": f"127.0.0.1:{backup.server_address[1]}", "backup": True},
+                    ],
+                }],
+                "tcp": [{"listen": f"127.0.0.1:{listener}", "upstream": "target"}],
+            },
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            directory = Path(tmp)
+            conf, log = directory / "cauce.yaml", directory / "stderr"
+            conf.write_text(json.dumps({"version": 1, "proxy": config}))
+            with log.open("w") as errors, subprocess.Popen(
+                [BIN, conf], cwd=directory, stderr=errors
+            ) as process:
+                def echo():
+                    with socket.create_connection(("127.0.0.1", listener), timeout=1) as client:
+                        client.sendall(b"x")
+                        return client.recv(1)
+
+                try:
+                    wait(log, '"started"', process)
+                    time.sleep(0.45)
+                    self.assertEqual(echo(), b"B")
+                    dns.family = socket.AF_INET
+                    deadline = time.monotonic() + 3
+                    while echo() != b"P":
+                        self.assertLess(time.monotonic(), deadline)
+                        time.sleep(0.05)
+                finally:
+                    process.terminate()
+                    process.wait(timeout=6)
+
+    def test_stream_per_attempt_and_absolute_retry_deadlines(self):
+        class SilentDns(socketserver.BaseRequestHandler):
+            def handle(self):
+                pass
+
+        dns = self.launch(socketserver.UDPServer(("127.0.0.1", 0), SilentDns))
+        backend = self.launch(TCP(("127.0.0.1", 0), Echo))
+        backend.marker = b"B"
+        per_attempt, total = port(), port()
+        config = settings()
+        config.pop("listen")
+        config.update(
+            admin=f"127.0.0.1:{port()}", routes=[], upstreams=[],
+            dns={"servers": [f"127.0.0.1:{dns.server_address[1]}"], "timeout_ms": 900},
+            stream={
+                "upstreams": [{
+                    "id": name,
+                    "endpoints": [
+                        {"dns_address": f"{name}.test:{backend.server_address[1]}"},
+                        {"address": f"127.0.0.1:{backend.server_address[1]}", "backup": True},
+                    ],
+                } for name in ("individual", "total")],
+                "tcp": [{
+                    "listen": f"127.0.0.1:{listener}",
+                    "upstream": name,
+                    "options": {"connect_timeout": 200, "connect_attempts": 2,
+                                "retry_timeout": budget},
+                } for listener, name, budget in ((per_attempt, "individual", 600),
+                                                 (total, "total", 100))],
+            },
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            directory = Path(tmp)
+            conf, log = directory / "cauce.yaml", directory / "stderr"
+            conf.write_text(json.dumps({"version": 1, "proxy": config}))
+            with log.open("w") as errors, subprocess.Popen(
+                [BIN, conf], cwd=directory, stderr=errors
+            ) as process:
+                try:
+                    wait(log, '"started"', process)
+                    with socket.create_connection(("127.0.0.1", per_attempt), timeout=1) as client:
+                        started = time.monotonic()
+                        client.sendall(b"x")
+                        self.assertEqual(client.recv(1), b"B")
+                        self.assertGreaterEqual(time.monotonic() - started, 0.18)
+                        self.assertLess(time.monotonic() - started, 0.5)
+                    with socket.create_connection(("127.0.0.1", total), timeout=1) as client:
+                        started = time.monotonic()
+                        self.assertEqual(client.recv(1), b"")
+                        self.assertGreaterEqual(time.monotonic() - started, 0.08)
+                        self.assertLess(time.monotonic() - started, 0.35)
+                finally:
+                    process.terminate()
+                    process.wait(timeout=6)
+
     def exercise(self, directory, strategy):
         from os import environ
         dns = self.launch(socketserver.UDPServer(("127.0.0.1", 0), Dns))

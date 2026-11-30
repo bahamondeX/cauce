@@ -53,6 +53,11 @@ class Origin(http.server.BaseHTTPRequestHandler):
             version = self.server.version
         rules = "public, max-age=60"
         body = f"response {version}".encode()
+        if path == "/representation":
+            account = self.headers.get("Authorization")
+            self.reply(200, b"TOKEN", Cache_Control=rules if not account else "private",
+                       ETag='"original"', Content_Type="text/html")
+            return
         if path == "/same":
             time.sleep(0.2)
         if path in ("/race", "/cancel") and count == 1:
@@ -105,6 +110,22 @@ class Origin(http.server.BaseHTTPRequestHandler):
         if path == "/bad-304" and count > 1:
             self.reply(304, Cache_Control="private", ETag='"current"')
             return
+        if path in ("/conditional", "/changed-vary", "/cookie-304"):
+            last = "Sun, 06 Nov 1994 08:49:37 GMT"
+            observed = (self.headers.get("If-None-Match"), self.headers.get("If-Modified-Since"))
+            with self.server.lock:
+                self.server.validators.append((path, observed))
+            if observed == ('"current"', last):
+                extra = {"Vary": "Accept-Encoding"} if path == "/changed-vary" else (
+                    {"Set_Cookie": "session=private"} if path == "/cookie-304" else {"X_Metadata": "renewed"})
+                self.reply(304, Cache_Control=rules, ETag='"current"', **extra)
+                return
+            if observed != (None, None):
+                self.reply(304)
+                return
+            extra = {"Vary": "X-Color"} if path == "/changed-vary" else {}
+            self.reply(200, body, Cache_Control=rules, ETag='"current"', Last_Modified=last, **extra)
+            return
         self.reply(200, body, Cache_Control=rules, ETag='"current"')
 
 
@@ -119,6 +140,7 @@ class CacheTests(unittest.TestCase):
         origin.entered = threading.Event()
         origin.release = threading.Event()
         origin.version = 1
+        origin.validators = []
         target = threading.Thread(target=origin.serve_forever, daemon=True)
         target.start()
         self.addCleanup(origin.server_close)
@@ -156,6 +178,47 @@ class CacheTests(unittest.TestCase):
 
     def hit(self, result):
         self.assertIn("hit", result[1]["cache-status"])
+
+    def test_cached_source_stays_separate_from_request_specific_filters_and_encodings(self):
+        import gzip
+
+        self.data["real_ip"] = {"trusted_proxies":["127.0.0.1/32"]}
+        self.data["routes"][0].update(
+            compression={"algorithms":["gzip"],"min_size":0},
+            http_policy={
+                "addition":{"before":"/fragment"},
+                "substitution":{"rules":[{"match":"TOKEN","replace":"$remote_addr"}]},
+            },
+        )
+        self.data["routes"].append({
+            "id":"fragment","host":"*.example.test","path_prefix":"/fragment","path_match":"exact",
+            "internal":True,"content":{"type":"direct","status":200,"body_expression":"[$remote_addr]"},
+        })
+        self.write()
+        self.proxy.send_signal(signal.SIGHUP)
+        wait(self.log, '"config_version":2', self.proxy)
+
+        result = self.get("/representation", {"X-Forwarded-For":"192.0.2.11","Accept-Encoding":"gzip"})
+        self.assertEqual(result[0], 200)
+        self.assertEqual(result[1]["content-encoding"], "gzip")
+        self.assertEqual(gzip.decompress(result[2]), b"[192.0.2.11]192.0.2.11")
+        self.assertIn("Accept-Encoding", result[1]["vary"])
+        self.assertEqual(result[1]["cache-control"], "private, no-store")
+        self.assertNotIn("etag", result[1])
+
+        result = self.get("/representation", {"X-Forwarded-For":"192.0.2.22","Range":"bytes=0-1",
+                                              "If-None-Match":'"original"'})
+        self.hit(result)
+        self.assertEqual((result[0], result[2]), (200, b"[192.0.2.22]192.0.2.22"))
+        self.assertNotIn("content-encoding", result[1])
+        self.assertEqual(self.origin.calls["/representation"], 1)
+
+        result = self.get("/representation", {"X-Forwarded-For":"192.0.2.33",
+                                              "Accept-Encoding":"gzip","Authorization":"Bearer fixture"})
+        self.assertIn("bypass", result[1]["cache-status"])
+        self.assertEqual(result[2], b"[192.0.2.33]192.0.2.33")
+        self.assertNotIn("content-encoding", result[1])
+        self.assertEqual(self.origin.calls["/representation"], 2)
 
     def test_coalesced_fill_and_distinct_request_identity(self):
         barrier = threading.Barrier(10)
@@ -220,6 +283,29 @@ class CacheTests(unittest.TestCase):
         self.get("/bad-304")
         self.assertEqual(self.get("/bad-304", {"Cache-Control":"no-cache"})[0], 502)
         self.assertEqual(self.get("/bad-304", {"Cache-Control":"only-if-cached"})[0], 504)
+
+    def test_explicit_revalidation_preserves_client_preconditions_and_invalidates_unsafe_metadata(self):
+        self.data["http_policy"] = {"upstream": {"cache_revalidate": True}}
+        self.write()
+        self.proxy.send_signal(signal.SIGHUP)
+        wait(self.log, '"reloaded"', self.proxy)
+        force = {"Cache-Control": "no-cache"}
+        client_date = "Mon, 07 Nov 1994 08:49:37 GMT"
+        old_date = "Sun, 06 Nov 1994 08:49:37 GMT"
+        self.assertEqual(self.get("/conditional")[2], b"response 1")
+        bypass = self.get("/conditional", {**force, "If-None-Match": '"client"', "If-Modified-Since": client_date})
+        self.assertEqual(bypass[0], 304)
+        self.assertIn("bypass", bypass[1]["cache-status"])
+        self.assertEqual(self.origin.validators[-1], ("/conditional", ('"client"', client_date)))
+        self.assertNotIn("x-metadata", self.get("/conditional")[1])
+        refreshed = self.get("/conditional", force)
+        self.assertEqual((refreshed[0], refreshed[1]["x-metadata"], refreshed[2]), (200, "renewed", b"response 1"))
+        self.assertEqual(self.origin.validators[-1], ("/conditional", ('"current"', old_date)))
+        for path in ("/changed-vary", "/cookie-304"):
+            with self.subTest(path=path):
+                self.assertEqual(self.get(path)[0], 200)
+                self.assertEqual(self.get(path, force)[0], 502)
+                self.assertEqual(self.get(path, {"Cache-Control": "only-if-cached"})[0], 504)
 
     def background(self, deadline="2s"):
         self.data["routes"][0]["cache"]["background_revalidate_ms"] = deadline

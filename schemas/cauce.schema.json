@@ -711,7 +711,8 @@
                 "http2",
                 "fastcgi",
                 "uwsgi",
-                "scgi"
+                "scgi",
+                "memcached"
               ]
             }
           ]
@@ -732,6 +733,15 @@
     },
     "contentHandler": {
       "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["type"],
+          "properties": {
+            "type": {"const": "empty_gif"},
+            "if_modified_since": {"enum": ["exact", "before", "off"]}
+          }
+        },
         {
           "type": "object",
           "additionalProperties": false,
@@ -788,9 +798,16 @@
               "items": {
                 "type": "string",
                 "minLength": 1,
-                "maxLength": 255
+                "maxLength": 4096
               }
             },
+            "try_files_terminal": {
+              "oneOf": [
+                {"$ref": "#/$defs/internalDestination"},
+                {"type": "integer", "minimum": 300, "maximum": 599}
+              ]
+            },
+            "index_reselect": {"type": "boolean"},
             "deny_suffixes": {
               "type": "array",
               "maxItems": 32,
@@ -900,6 +917,249 @@
         "modifier2": {"type": "integer", "minimum": 0, "maximum": 255}
       }
     },
+    "responseAdditions": {
+      "type": "array", "maxItems": 16,
+      "items": {
+        "type": "object", "additionalProperties": false, "required": ["name"],
+        "oneOf": [{"required": ["value"]}, {"required": ["value_expression"]}],
+        "properties": {
+          "name": {"$ref": "#/$defs/editableHeaderName"},
+          "value": {"type": "string", "maxLength": 4096, "pattern": "^[ -~]*$"},
+          "value_expression": {"type": "string", "maxLength": 4096},
+          "always": {"type": "boolean"}
+        }
+      }
+    },
+    "accessRules": {
+      "type": "array", "maxItems": 256,
+      "items": {
+        "type": "object", "additionalProperties": false, "required": ["action", "network"],
+        "properties": {
+          "action": {"enum": ["allow", "deny"]},
+          "network": {"type": "string", "maxLength": 64}
+        }
+      }
+    },
+    "orderedAccess": {
+      "type": "object", "additionalProperties": false,
+      "properties": {
+        "rules": {"$ref": "#/$defs/accessRules"},
+        "limit_except": {
+          "type": "object", "additionalProperties": false, "required": ["methods", "rules"],
+          "properties": {
+            "methods": {"type":"array", "minItems":1, "maxItems":16, "uniqueItems":true,
+                        "items":{"enum":["GET","HEAD","POST","PUT","DELETE","MKCOL","COPY","MOVE","OPTIONS","PROPFIND","PROPPATCH","LOCK","UNLOCK","PATCH"]}},
+            "rules": {"$ref": "#/$defs/accessRules"}
+          }
+        },
+        "methods": {
+          "type": "array", "maxItems": 16,
+          "items": {
+            "type": "object", "additionalProperties": false, "required": ["method", "rules"],
+            "properties": {
+              "method": {"type": "string", "pattern": "^[A-Z]{1,16}$"},
+              "rules": {"$ref": "#/$defs/accessRules"}
+            }
+          }
+        }
+      }
+    },
+    "upstreamDuration": {
+      "anyOf": [{"type": "integer", "minimum": 1}, {"$ref": "#/$defs/durationString"}, {"$ref": "#/$defs/environment"}]
+    },
+    "upstreamBuffering": {
+      "oneOf": [
+        {"type": "object", "additionalProperties": false, "required": ["mode"],
+         "properties": {"mode": {"const": "streaming"}}},
+        {"type": "object", "additionalProperties": false, "required": ["mode", "max_bytes", "memory_threshold"],
+         "properties": {"mode": {"const": "buffered"}, "max_bytes": {"$ref": "#/$defs/upstreamBufferSize"},
+                        "memory_threshold": {"$ref": "#/$defs/upstreamBufferSize"}}}
+      ]
+    },
+    "upstreamBufferSize": {
+      "anyOf": [{"type": "integer", "minimum": 0}, {"$ref": "#/$defs/sizeString"}, {"$ref": "#/$defs/environment"}]
+    },
+    "internalDestination": {
+      "type": "string", "minLength": 1, "maxLength": 4096,
+      "pattern": "^(?:/(?!/)|@[A-Za-z0-9_.-]+$)"
+    },
+    "httpPolicy": {
+      "type": "object", "additionalProperties": false,
+      "properties": {
+        "memcached": {
+          "type": "object", "additionalProperties": false,
+          "properties": {
+            "bind": {"type": "string"},
+            "buffer_size": {"anyOf": [{"type":"integer","minimum":16,"maximum":65536},{"$ref":"#/$defs/sizeString"}]},
+            "gzip_flag": {"type": "integer", "minimum": 0, "maximum": 4294967295},
+            "next_upstream": {"type":"array","minItems":1,"maxItems":5,"uniqueItems":true,
+              "items":{"enum":["error","timeout","invalid_response","not_found","off"]}},
+            "next_upstream_timeout": {"anyOf": [{"type":"integer","minimum":0},{"$ref":"#/$defs/durationString"}]},
+            "next_upstream_tries": {"type": "integer", "minimum": 0, "maximum": 16},
+            "max_value_bytes": {"anyOf": [{"type":"integer","minimum":1,"maximum":16777216},{"$ref":"#/$defs/sizeString"}]}
+          }
+        },
+        "index": {
+          "type": "array", "minItems": 1, "maxItems": 16,
+          "items": {"type": "string", "minLength": 1, "maxLength": 4096}
+        },
+        "random_index": {"type": "boolean"},
+        "autoindex": {
+          "type": "object", "additionalProperties": false,
+          "properties": {
+            "enabled": {"type": "boolean"},
+            "format": {"enum": ["html", "xml", "json", "jsonp"]},
+            "exact_size": {"type": "boolean"},
+            "localtime": {"type": "boolean"}
+          }
+        },
+        "access": {"$ref": "#/$defs/orderedAccess"},
+        "authentication": {
+          "type": "object", "additionalProperties": false,
+          "properties": {
+            "satisfy": {"enum": ["all", "any"]},
+            "basic": {
+              "oneOf": [
+                {"const": false},
+                {"type": "object", "additionalProperties": false, "required": ["realm", "users_file"],
+                 "properties": {"realm": {"type":"string", "maxLength":128}, "users_file": {"$ref":"#/$defs/localPath"}}}
+              ]
+            },
+            "request": {
+              "oneOf": [
+                {"const": false},
+                {"type": "object", "additionalProperties": false, "required": ["target"],
+                 "properties": {
+                   "target": {"type":"string", "pattern":"^/(?!/)", "maxLength":4096},
+                   "forward_headers": {"type":"array", "maxItems":16, "items":{"type":"string"}},
+                   "set": {"type":"object", "maxProperties":16,
+                           "propertyNames":{"pattern":"^[A-Za-z_][A-Za-z0-9_]{0,63}$"},
+                           "additionalProperties":{"type":"string", "pattern":"^(?:status|[xX]-)"}},
+                   "set_expression": {"type":"object", "maxProperties":16,
+                           "propertyNames":{"pattern":"^[A-Za-z_][A-Za-z0-9_]{0,63}$"},
+                           "additionalProperties":{"type":"string","maxLength":4096}}
+                 }}
+              ]
+            }
+          }
+        },
+        "mirror": {
+          "oneOf": [
+            {"const": false},
+            {"type": "object", "additionalProperties": false, "required": ["targets"],
+             "properties": {
+               "targets": {"type":"array", "minItems":1, "maxItems":4,
+                           "items":{"type":"string", "pattern":"^/(?!/)", "maxLength":4096}},
+               "forward_headers": {"type":"array", "maxItems":16, "items":{"type":"string"}},
+               "request_body_max_bytes": {"type":"integer", "minimum":1, "maximum":65536}
+             }}
+          ]
+        },
+        "addition": {
+          "oneOf": [
+            {"const": false},
+            {"type": "object", "additionalProperties": false,
+             "anyOf":[{"required":["before"]},{"required":["after"]},
+                      {"required":["inherit","types"],"properties":{"inherit":{"const":true}}}],
+             "properties": {
+               "before": {"anyOf":[{"const":false},{"type":"string", "pattern":"^/(?!/)", "maxLength":4096}]},
+               "after": {"anyOf":[{"const":false},{"type":"string", "pattern":"^/(?!/)", "maxLength":4096}]},
+               "inherit": {"type":"boolean"},
+               "types": {"type":"array", "minItems":1, "maxItems":16,
+                         "items":{"type":"string", "minLength":1, "maxLength":64}}
+             }}
+          ]
+        },
+        "error_pages": {
+          "type": "array", "maxItems": 32,
+          "items": {
+            "type": "object", "additionalProperties": false, "required": ["statuses", "target"],
+            "properties": {
+              "statuses": {
+                "type": "array", "minItems": 1, "maxItems": 32,
+                "items": {"type": "integer", "minimum": 300, "maximum": 599}
+              },
+              "target": {
+                "anyOf": [
+                  {"$ref": "#/$defs/internalDestination"},
+                  {"type": "string", "maxLength": 4096, "pattern": "^https?://"}
+                ]
+              },
+              "response_status": {"oneOf": [
+                {"const": "destination"},
+                {"type": "integer", "minimum": 200, "maximum": 599}
+              ]}
+            }
+          }
+        },
+        "recursive_error_pages": {"type": "boolean"},
+        "intercept_errors": {"type": "boolean"},
+        "trust_upstream_redirect": {"type": "boolean"},
+        "upstream_response_headers": {
+          "type": "object", "additionalProperties": false,
+          "properties": {
+            "defaults": {"enum": ["native", "nginx_1_30_8"]},
+            "hide": {"$ref": "#/$defs/upstreamHeaderNames"},
+            "pass": {"$ref": "#/$defs/upstreamHeaderNames"}
+          }
+        },
+        "upstream": {
+          "type": "object", "additionalProperties": false,
+          "properties": {
+            "response_headers_ms": {"$ref": "#/$defs/upstreamDuration"},
+            "acquire_ms": {"$ref": "#/$defs/upstreamDuration"},
+            "dns_ms": {"$ref": "#/$defs/upstreamDuration"},
+            "connect_ms": {"$ref": "#/$defs/upstreamDuration"},
+            "tls_handshake_ms": {"$ref": "#/$defs/upstreamDuration"},
+            "request_ms": {"$ref": "#/$defs/upstreamDuration"},
+            "read_idle_ms": {"$ref": "#/$defs/upstreamDuration"},
+            "read_idle_mode": {"enum": ["native", "nginx_1_30_8"]},
+            "socket_keepalive": {"type": "string", "pattern": "^(native|[oO]([nN]|[fF][fF]))$"},
+            "http1_wire_idle": {"type": "boolean"},
+            "cache_revalidate": {"type": "boolean"},
+            "application_header_bytes": {"$ref": "#/$defs/upstreamBufferSize"},
+            "write_idle_ms": {"$ref": "#/$defs/upstreamDuration"},
+            "request_buffer": {"$ref": "#/$defs/upstreamBuffering"},
+            "response_buffer": {
+              "oneOf": [
+                {"$ref": "#/$defs/upstreamBuffering"},
+                {"type": "object", "required": ["mode", "memory_bytes", "disk_bytes"], "additionalProperties": false,
+                 "properties": {"mode": {"const": "progressive"}, "memory_bytes": {"$ref": "#/$defs/upstreamBufferSize"},
+                                "segment_bytes": {"$ref": "#/$defs/upstreamBufferSize"},
+                                "disk_write_bytes": {"$ref": "#/$defs/upstreamBufferSize"},
+                                "disk_bytes": {"$ref": "#/$defs/upstreamBufferSize"}}}
+              ]
+            }
+          }
+        },
+        "response_add": {"$ref": "#/$defs/responseAdditions"},
+        "response_add_inherit": {"enum": ["on", "off", "merge"]},
+        "response_trailers": {"$ref": "#/$defs/responseAdditions"},
+        "response_trailers_inherit": {"enum": ["on", "off", "merge"]},
+        "expires": {"type": "string", "minLength": 1, "maxLength": 140},
+        "substitution": {
+          "type":"object","additionalProperties":false,
+          "properties":{
+            "once":{"type":"boolean"},"last_modified":{"type":"boolean"},
+            "types":{"type":"array","minItems":1,"maxItems":32,"items":{"type":"string","maxLength":80}},
+            "rules":{"type":"array","maxItems":16,"items":{
+                "type":"object","additionalProperties":false,"required":["match","replace"],
+                "properties":{"match":{"type":"string","maxLength":4096},"replace":{"type":"string","maxLength":4096}}
+            }}
+          }
+        },
+        "ssi": {
+          "type":"object","additionalProperties":false,
+          "properties":{
+            "enabled":{"type":"boolean"},"silent_errors":{"type":"boolean"},"last_modified":{"type":"boolean"},
+            "value_length":{"type":"integer","minimum":1,"maximum":1024},
+            "types":{"type":"array","minItems":1,"maxItems":16,"items":{"type":"string","maxLength":80}},
+            "virtual_includes":{"type":"array","maxItems":8,"items":{"type":"string","pattern":"^/(?!/)","maxLength":4096}}
+          }
+        },
+        "default_type": {"oneOf": [{"const": "default"}, {"type": "string", "maxLength": 256, "pattern": "^[ -~]*/[ -~]*$"}]}
+      }
+    },
     "route": {
       "type": "object",
       "additionalProperties": false,
@@ -990,32 +1250,56 @@
             }
           ]
         },
+        "regex_engine": {"enum": ["rust", "pcre2"]},
         "path_pattern": {
           "type": "string",
           "minLength": 1,
           "maxLength": 256
         },
+        "http_policy": {"$ref": "#/$defs/httpPolicy"},
+        "memcached_key": {"type": "string", "maxLength": 4096},
         "headers": {
           "type": "object",
           "additionalProperties": false,
           "properties": {
             "request": {"$ref": "#/$defs/headerEdits"},
+            "request_set_expression": {
+              "type": "object",
+              "minProperties": 1,
+              "maxProperties": 16,
+              "propertyNames": {"$ref": "#/$defs/editableHeaderName"},
+              "additionalProperties": {"type": "string", "maxLength": 4096}
+            },
+            "response_pass": {
+              "type": "array", "maxItems": 16, "uniqueItems": true,
+              "items": {"$ref": "#/$defs/editableHeaderName"}
+            },
             "response": {"$ref": "#/$defs/headerEdits"},
-            "response_add": {
-              "type": "array", "maxItems": 16,
-              "items": {
-                "type": "object", "additionalProperties": false, "required": ["name", "value"],
-                "properties": {
-                  "name": {"type": "string", "minLength": 1, "maxLength": 64},
-                  "value": {"type": "string", "maxLength": 4096, "pattern": "^[ -~]*$"},
-                  "always": {"type": "boolean"}
-                }
-              }
-            }
+            "response_add": {"$ref": "#/$defs/responseAdditions"}
           }
         },
           "action": {
             "oneOf": [
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["kind", "target_expression"],
+                "properties": {
+                  "kind": {"const": "rewrite_expression"},
+                  "target_expression": {"type": "string", "maxLength": 4096},
+                  "query": {"enum": ["preserve", "replace"]}
+                }
+              },
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["kind", "status", "target_expression"],
+                "properties": {
+                  "kind": {"const": "redirect_expression"},
+                  "status": {"enum": [301, 302, 303, 307, 308]},
+                  "target_expression": {"type": "string", "maxLength": 4096}
+                }
+              },
               {
                 "type": "object",
                 "additionalProperties": false,
@@ -1157,6 +1441,10 @@
         }
       }
     },
+    "upstreamHeaderNames": {
+      "type": "array", "maxItems": 16, "uniqueItems": true,
+      "items": {"$ref": "#/$defs/editableHeaderName"}
+    },
     "editableHeaderName": {
       "type": "string",
       "pattern": "^[!#$%&'*+.^_`|~0-9A-Za-z-]{1,64}$"
@@ -1258,6 +1546,12 @@
               "$ref": "#/$defs/durationString"
             }
           ]
+        },
+        "connect_attempts": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 4,
+          "default": 1
         },
         "failure_cooldown": {
           "anyOf": [
@@ -1371,6 +1665,15 @@
           "items": {"type": "array", "minItems": 1, "maxItems": 16, "uniqueItems": true,
                     "items": {"type": "string", "minLength": 3, "maxLength": 253}}
         },
+        "dns01": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["provider", "resolver"],
+          "properties": {
+            "provider": {"type": "string", "minLength": 3, "maxLength": 64},
+            "resolver": {"type": "string", "minLength": 3, "maxLength": 64}
+          }
+        },
         "renew_before_seconds": {"type": "integer", "minimum": 1, "maximum": 7776000},
         "check_interval_seconds": {"type": "integer", "minimum": 1, "maximum": 86400}
       }
@@ -1388,6 +1691,16 @@
         "max_concurrent": {"type": "integer", "minimum": 1, "maximum": 128},
         "timeout_ms": {"anyOf": [{"$ref": "#/$defs/durationString"}, {"type": "integer", "minimum": 10, "maximum": 30000}]},
         "failure_cooldown_ms": {"anyOf": [{"$ref": "#/$defs/durationString"}, {"type": "integer", "minimum": 10, "maximum": 30000}]}
+      }
+    },
+    "connectResilience": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["failures", "backoff_ms", "max_backoff_ms"],
+      "properties": {
+        "failures": {"type": "integer", "minimum": 1, "maximum": 100},
+        "backoff_ms": {"anyOf": [{"$ref": "#/$defs/durationString"}, {"type": "integer", "minimum": 10, "maximum": 60000}]},
+        "max_backoff_ms": {"anyOf": [{"$ref": "#/$defs/durationString"}, {"type": "integer", "minimum": 10, "maximum": 300000}]}
       }
     },
     "stream": {
@@ -1408,6 +1721,7 @@
               "id": {
                 "$ref": "#/$defs/identifier"
               },
+              "connect_resilience": {"$ref": "#/$defs/connectResilience"},
               "tls": {"$ref": "#/$defs/upstreamTls"},
               "balance": {
                 "enum": [
@@ -1672,6 +1986,7 @@
             "properties": {
               "dns_address": {"$ref": "#/$defs/authority"},
               "address": {"$ref": "#/$defs/authority"},
+              "connect_resilience": {"$ref": "#/$defs/connectResilience"},
               "tls": {"$ref": "#/$defs/upstreamTls"}
             }
           }
@@ -1701,11 +2016,77 @@
       "anyOf": [
         { "required": ["listen", "routes"] },
         { "required": ["listeners", "routes"] },
+        { "required": ["unix_listeners", "routes"], "properties": { "unix_listeners": { "minItems": 1 } } },
         { "required": ["http3", "routes"] },
         { "required": ["stream"] },
         { "required": ["mail"], "properties": { "mail": { "minItems": 1 } } }
       ],
       "properties": {
+        "variables": {
+          "type": "object", "maxProperties": 128,
+          "propertyNames": {"pattern": "^[A-Za-z_][A-Za-z_0-9]{0,63}$"},
+          "additionalProperties": {"type": "string", "maxLength": 4096}
+        },
+        "maps": {
+          "type": "object", "maxProperties": 128,
+          "propertyNames": {"pattern": "^[A-Za-z_][A-Za-z_0-9]{0,63}$"},
+          "additionalProperties": {
+            "type": "object", "additionalProperties": false, "required": ["source", "entries"],
+            "properties": {
+              "source": {"type": "string", "maxLength": 4096},
+              "default": {"type": "string", "maxLength": 4096},
+              "hostnames": {"type": "boolean"},
+              "volatile": {"type": "boolean"},
+              "entries": {
+                "type": "array", "maxItems": 1024,
+                "items": {
+                  "type": "object", "additionalProperties": false, "required": ["key", "value"],
+                  "properties": {
+                    "match": {"enum": ["exact", "regex", "regex_insensitive"]},
+                    "key": {"type": "string", "maxLength": 1024},
+                    "value": {"type": "string", "maxLength": 4096}
+                  }
+                }
+              }
+            }
+          }
+        },
+        "http_policy": {"$ref": "#/$defs/httpPolicy"},
+        "upstream_storage": {
+          "type": "object", "additionalProperties": false, "required": ["directory", "memory_bytes", "disk_bytes"],
+          "properties": {
+            "directory": {"type": "string", "minLength": 1},
+            "memory_bytes": {"$ref": "#/$defs/upstreamBufferSize"},
+            "disk_bytes": {"$ref": "#/$defs/upstreamBufferSize"}
+          }
+        },
+        "server_rewrites": {
+          "type": "object", "maxProperties": 1024,
+          "additionalProperties": {
+            "type": "object", "additionalProperties": false, "required": ["kind", "target"],
+            "properties": {
+              "kind": {"const": "rewrite"},
+              "target": {"type": "string", "maxLength": 512, "pattern": "^/"},
+              "pattern": {"type": "string", "maxLength": 256},
+              "query": {"enum": ["preserve", "replace"]}
+            }
+          }
+        },
+        "regex_server_names": {
+          "type": "array", "maxItems": 16,
+          "items": {
+            "type": "object", "additionalProperties": false, "required": ["host", "pattern"],
+            "properties": {
+              "host": {"$ref": "#/$defs/authority"},
+              "pattern": {"type": "string", "minLength": 1, "maxLength": 256},
+              "insensitive": {"type": "boolean"}
+            }
+          }
+        },
+        "server_policies": {
+          "type": "object", "maxProperties": 1024,
+          "additionalProperties": {"$ref": "#/$defs/httpPolicy"}
+        },
         "stream": { "$ref": "#/$defs/stream" },
         "dns": { "$ref": "#/$defs/dns" },
         "acme": { "$ref": "#/$defs/acme" },
@@ -1720,6 +2101,19 @@
             "properties": {
               "listen": { "$ref": "#/$defs/authority" },
               "tls": { "$ref": "#/$defs/tls" }
+            }
+          }
+        },
+        "unix_listeners": {
+          "type": "array",
+          "maxItems": 16,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["path"],
+            "properties": {
+              "path": { "type": "string", "pattern": "^/" },
+              "mode": { "type": "integer", "minimum": 0, "maximum": 438, "default": 384 }
             }
           }
         },

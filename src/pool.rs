@@ -28,7 +28,7 @@ use std::{
     time::{Duration, Instant},
 };
 use tokio::{
-    net::{TcpStream, UnixStream},
+    net::{TcpSocket, TcpStream, UnixStream},
     sync::{Notify, OwnedSemaphorePermit, Semaphore},
     task::{AbortHandle, JoinSet},
     time::timeout,
@@ -76,6 +76,7 @@ pub struct Endpoint {
 }
 pub struct Generation {
     pub version: u64,
+    pub(crate) upstream_defaults: crate::upstream_policy::UpstreamPolicy,
     pub config: Config,
     routes: Routes,
     pub endpoints: HashMap<String, Arc<Endpoint>>,
@@ -222,6 +223,7 @@ impl Generation {
         Ok(Arc::new(Self {
             version,
             routes,
+            upstream_defaults: crate::upstream_policy::UpstreamPolicy::defaults(&config.limits),
             config,
             endpoints,
             draining: AtomicBool::new(false),
@@ -232,30 +234,55 @@ impl Generation {
             application_buffers,
         }))
     }
-    pub fn route(&self, host: &str, path: &str) -> Option<&Route> {
-        self.routes.find(&self.config.routes, host, path)
+    pub(crate) fn route(
+        &self,
+        host: &str,
+        path: &str,
+        budget: &mut crate::pcre::Budget,
+    ) -> Result<Option<crate::routing::Selection<'_>>, crate::pcre::MatchError> {
+        self.routes.select(&self.config.routes, host, path, budget)
     }
     pub fn named_route(&self, host: &str, name: &str) -> Option<&Route> {
         self.routes.named(&self.config.routes, host, name)
     }
-    pub fn select(&self, route: &Route, client: std::net::IpAddr) -> Option<Arc<Endpoint>> {
+    pub fn select(&self, route: &Route, client: crate::identity::Peer) -> Option<Arc<Endpoint>> {
         if let [id] = route.upstreams.as_slice() {
             let endpoint = &self.endpoints[id];
             return endpoint.eligible().then(|| endpoint.clone());
         }
         self.groups
             .get(&route.id)?
-            .select(route.balance, client, None)
+            .select(route.balance, client, |_| false)
     }
     pub(crate) fn select_other(
         &self,
         route: &Route,
-        client: std::net::IpAddr,
+        client: crate::identity::Peer,
         exclude: &Endpoint,
     ) -> Option<Arc<Endpoint>> {
         self.groups
             .get(&route.id)?
-            .select(route.balance, client, Some(exclude))
+            .select(route.balance, client, |candidate| {
+                std::ptr::eq(candidate, exclude)
+            })
+    }
+
+    pub(crate) fn select_untried(
+        &self,
+        route: &Route,
+        client: crate::identity::Peer,
+        tried: &[Arc<Endpoint>],
+    ) -> Option<Arc<Endpoint>> {
+        if tried.is_empty() {
+            return self.select(route, client);
+        }
+        self.groups
+            .get(&route.id)?
+            .select(route.balance, client, |candidate| {
+                tried
+                    .iter()
+                    .any(|past| std::ptr::eq(candidate, past.as_ref()))
+            })
     }
 }
 impl Endpoint {
@@ -311,6 +338,7 @@ impl Exclusive {
 }
 
 pub struct Connection {
+    peer: Option<SocketAddr>,
     address: Option<dns::Address>,
     transport: Exclusive,
     id: u64,
@@ -318,8 +346,10 @@ pub struct Connection {
     idle_since: Instant,
     _capacity: Arc<DriverCapacity>,
     idle_credit: Option<IdleCredit>,
+    wire_idle: bool,
 }
 struct H2Connection {
+    peer: Option<SocketAddr>,
     address: Option<dns::Address>,
     sender: H2SendRequest<ProxyBody>,
     id: u64,
@@ -671,10 +701,31 @@ impl Drop for Lease {
     }
 }
 impl Lease {
+    pub(crate) fn memcached_socket(&mut self) -> &mut crate::application::Socket {
+        match &mut self.connection.as_mut().expect("Memcached lease").transport {
+            Exclusive::Application {
+                socket: Some(socket),
+                returned: None,
+            } => socket,
+            _ => unreachable!("Memcached requires an exclusive raw socket"),
+        }
+    }
+
+    pub(crate) fn close_memcached(&mut self) {
+        drop(self.connection.take());
+    }
+
     pub(crate) fn health_result(&mut self, success: bool) {
         if let Some(attempt) = self.health_attempt.take() {
             attempt.finish(success, Instant::now());
         }
+    }
+
+    pub(crate) fn peer_address(&self) -> Option<SocketAddr> {
+        self.h2.as_ref().map_or_else(
+            || self.connection.as_ref().expect("exclusive lease").peer,
+            |hold| hold.connection.peer,
+        )
     }
 
     pub fn connection_id(&self) -> u64 {
@@ -764,6 +815,15 @@ impl Lease {
         .await
     }
 
+    pub(crate) fn finite_response_can_retire(&self) -> bool {
+        self.connection
+            .as_ref()
+            .is_some_and(|connection| match &connection.transport {
+                Exclusive::Http1 { sender, .. } => sender.is_ready() || sender.is_closed(),
+                Exclusive::Application { .. } => true,
+            })
+    }
+
     pub fn complete(&mut self, upload_complete: bool) {
         if let Some(mut c) = self.connection.take() {
             if let Exclusive::Application { socket, returned } = &mut c.transport {
@@ -772,6 +832,7 @@ impl Lease {
                     .and_then(|output| output.lock().unwrap().take());
             }
             if !upload_complete
+                || c.wire_idle
                 || !dns::Address::current(&c.address)
                 || c.transport.is_closed()
                 || c.born.elapsed().as_millis() >= self.pool.limits.max_connection_age_ms as u128
@@ -1052,11 +1113,24 @@ impl Pool {
                 })
                 .sum::<usize>()
     }
+    #[cfg(test)]
     pub async fn acquire(
         self: &Arc<Self>,
         generation: Arc<Generation>,
         endpoint: Arc<Endpoint>,
         log_attempt: bool,
+    ) -> Result<(Lease, Option<Attempt>)> {
+        let defaults = generation.upstream_defaults;
+        self.acquire_with(generation, endpoint, log_attempt, &defaults)
+            .await
+    }
+
+    pub(crate) async fn acquire_with(
+        self: &Arc<Self>,
+        generation: Arc<Generation>,
+        endpoint: Arc<Endpoint>,
+        log_attempt: bool,
+        policy: &crate::upstream_policy::UpstreamPolicy,
     ) -> Result<(Lease, Option<Attempt>)> {
         let health_attempt = endpoint
             .circuit
@@ -1068,7 +1142,7 @@ impl Pool {
             })
             .transpose()?;
         let result = self
-            .acquire_transport(generation, endpoint, log_attempt)
+            .acquire_transport(generation, endpoint, log_attempt, policy)
             .await;
         match result {
             Ok((mut lease, attempt)) => {
@@ -1091,6 +1165,7 @@ impl Pool {
         generation: Arc<Generation>,
         endpoint: Arc<Endpoint>,
         log_attempt: bool,
+        policy: &crate::upstream_policy::UpstreamPolicy,
     ) -> Result<(Lease, Option<Attempt>)> {
         let begin = Instant::now();
         let key = Key {
@@ -1099,35 +1174,44 @@ impl Pool {
         };
         if endpoint.config.protocol == UpstreamProtocol::Http2 {
             return self
-                .acquire_h2(generation, endpoint, key, begin, log_attempt)
+                .acquire_h2(generation, endpoint, key, log_attempt, policy)
                 .await;
         }
-        let acquired = timeout(Duration::from_millis(self.limits.acquire_ms), async {
+        let acquired = timeout(policy.acquire, async {
             loop {
-                endpoint.refresh_addresses().await?;
+                Self::refresh_addresses(&endpoint, policy).await?;
                 let notified = self.notify.notified();
                 tokio::pin!(notified);
                 notified.as_mut().enable();
                 {
                     let mut idle = self.lock_idle(key, "acquire_http1");
-                    let Idle {
-                        connections,
-                        h1_count,
-                        ..
-                    } = &mut *idle;
-                    if let Some(list) = connections.get_mut(&key) {
-                        while let Some(mut c) = list.pop() {
-                            *h1_count -= 1;
-                            c.idle_credit.take();
-                            if dns::Address::current(&c.address)
-                                && !c.transport.is_closed()
-                                && c.idle_since.elapsed().as_millis()
-                                    < self.limits.idle_connection_ms as u128
-                                && c.born.elapsed().as_millis()
-                                    < self.limits.max_connection_age_ms as u128
-                            {
-                                return Ok::<_, anyhow::Error>((Some(c), None));
+                    if !policy.http1_wire_idle {
+                        let Idle {
+                            connections,
+                            h1_count,
+                            ..
+                        } = &mut *idle;
+                        if let Some(list) = connections.get_mut(&key) {
+                            while let Some(mut c) = list.pop() {
+                                *h1_count -= 1;
+                                c.idle_credit.take();
+                                if dns::Address::current(&c.address)
+                                    && !c.transport.is_closed()
+                                    && c.idle_since.elapsed().as_millis()
+                                        < self.limits.idle_connection_ms as u128
+                                    && c.born.elapsed().as_millis()
+                                        < self.limits.max_connection_age_ms as u128
+                                {
+                                    return Ok::<_, anyhow::Error>((Some(c), None));
+                                }
                             }
+                        }
+                    } else if endpoint.slots.available_permits() == 0 {
+                        // A native idle socket for this endpoint can hold the
+                        // only slot. Discard it before opening the exclusive wire mode.
+                        if let Some(old) = idle.connections.get_mut(&key).and_then(Vec::pop) {
+                            idle.h1_count -= 1;
+                            drop(old);
                         }
                     }
                     let opening = match &endpoint.h1_opening {
@@ -1178,12 +1262,9 @@ impl Pool {
             });
             let capacity = self.reserve(&endpoint, global, ep);
             let gate_started = log_attempt.then(Instant::now);
-            let _gate = timeout(
-                Duration::from_millis(self.limits.acquire_ms),
-                self.connecting.clone().acquire_owned(),
-            )
-            .await
-            .map_err(|_| anyhow!("connect_capacity_timeout"))??;
+            let _gate = timeout(policy.acquire, self.connecting.clone().acquire_owned())
+                .await
+                .map_err(|_| anyhow!("connect_capacity_timeout"))??;
             diagnostics::emit(
                 "upstream_connect_gate_acquired",
                 || serde_json::json!({"connection": capacity.id, "available": self.connecting.available_permits()}),
@@ -1191,7 +1272,9 @@ impl Pool {
             if let Some(attempt) = &mut attempt {
                 attempt.connect_gate_ms = gate_started.map(ms);
             }
-            let connected = self.connect(&endpoint, capacity, &mut attempt).await;
+            let connected = self
+                .connect(&endpoint, capacity, &mut attempt, policy)
+                .await;
             if connected.is_err() {
                 self.mark_failed(&endpoint);
                 self.notify.notify_waiters();
@@ -1219,14 +1302,15 @@ impl Pool {
         generation: Arc<Generation>,
         endpoint: Arc<Endpoint>,
         key: Key,
-        begin: Instant,
         log_attempt: bool,
+        policy: &crate::upstream_policy::UpstreamPolicy,
     ) -> Result<(Lease, Option<Attempt>)> {
-        let deadline = tokio::time::Instant::now() + Duration::from_millis(self.limits.acquire_ms);
+        let begin = Instant::now();
+        let deadline = tokio::time::Instant::now() + policy.acquire;
         let mut reserved = None;
         let mut attempt = log_attempt.then(empty_attempt);
         let (connection, stream_permit, newly_connected) = loop {
-            endpoint.refresh_addresses().await?;
+            Self::refresh_addresses(&endpoint, policy).await?;
             let notified = self.notify.notified();
             tokio::pin!(notified);
             notified.as_mut().enable();
@@ -1310,7 +1394,7 @@ impl Pool {
                 if let Some(attempt) = &mut attempt {
                     attempt.connect_gate_ms = started.map(ms);
                 }
-                endpoint.refresh_addresses().await?;
+                Self::refresh_addresses(&endpoint, policy).await?;
                 // A concurrent opener may have created a usable socket while we waited.
                 let existing = {
                     let idle = self.lock_idle(key, "recheck_http2");
@@ -1341,7 +1425,7 @@ impl Pool {
                     break (c, p, false);
                 }
                 match self
-                    .connect_h2(&endpoint, key, capacity, &mut attempt)
+                    .connect_h2(&endpoint, key, capacity, &mut attempt, policy)
                     .await
                 {
                     Ok(c) => {
@@ -1412,15 +1496,46 @@ impl Pool {
             attempt,
         ))
     }
+    async fn handshake_tls<I>(
+        endpoint: &Endpoint,
+        settings: &crate::config::UpstreamTls,
+        socket: I,
+        attempt: &mut Option<Attempt>,
+        policy: &crate::upstream_policy::UpstreamPolicy,
+    ) -> Result<tokio_rustls::client::TlsStream<I>>
+    where
+        I: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin,
+    {
+        let client = endpoint
+            .tls_client
+            .clone()
+            .ok_or_else(|| anyhow!("upstream_tls_not_prepared"))?;
+        let name = tls::server_name(settings)?;
+        let started = attempt.is_some().then(Instant::now);
+        let stream = timeout(
+            policy.tls,
+            tokio_rustls::TlsConnector::from(client).connect(name, socket),
+        )
+        .await
+        .map_err(|_| anyhow!("tls_handshake_timeout"))?
+        .map_err(|_| anyhow!("tls_handshake_error"))?;
+        if let Some(attempt) = attempt {
+            attempt.tls_ms = started.map(ms);
+        }
+        Ok(stream)
+    }
+
     async fn connect_h2(
         &self,
         e: &Endpoint,
         key: Key,
         capacity: Arc<DriverCapacity>,
         attempt: &mut Option<Attempt>,
+        policy: &crate::upstream_policy::UpstreamPolicy,
     ) -> Result<Arc<H2Connection>> {
-        let duration = Duration::from_millis(self.limits.connect_ms);
+        let duration = policy.connect;
         let mut address = None;
+        let mut peer = None;
         let io: Box<dyn PoolIo> = if let Some(path) = e.config.address.strip_prefix("unix:") {
             Box::new(
                 timeout(duration, UnixStream::connect(path))
@@ -1428,25 +1543,11 @@ impl Pool {
                     .map_err(|_| anyhow!("unix_connect_timeout"))??,
             )
         } else {
-            let (socket, token) = self.connect_tcp(e, attempt, duration).await?;
+            let (socket, token, selected) = self.connect_tcp(e, attempt, policy).await?;
             address = token;
+            peer = Some(selected);
             if let Some(tls_config) = &e.config.tls {
-                let client = e
-                    .tls_client
-                    .clone()
-                    .ok_or_else(|| anyhow!("upstream_tls_not_prepared"))?;
-                let name = tls::server_name(tls_config)?;
-                let tls_start = attempt.is_some().then(Instant::now);
-                let stream = timeout(
-                    Duration::from_millis(self.limits.tls_handshake_ms),
-                    tokio_rustls::TlsConnector::from(client).connect(name, socket),
-                )
-                .await
-                .map_err(|_| anyhow!("tls_handshake_timeout"))?
-                .map_err(|_| anyhow!("tls_handshake_error"))?;
-                if let Some(attempt) = attempt {
-                    attempt.tls_ms = tls_start.map(ms);
-                }
+                let stream = Self::handshake_tls(e, tls_config, socket, attempt, policy).await?;
                 if stream.get_ref().1.alpn_protocol() != Some(b"h2") {
                     return Err(anyhow!("http2_alpn_required"));
                 }
@@ -1485,6 +1586,7 @@ impl Pool {
         let driver = spawn_driver(conn, capacity, "upstream_http2");
         self.metrics.new_connections.fetch_add(1, Ordering::Relaxed);
         Ok(Arc::new(H2Connection {
+            peer,
             address,
             sender,
             id,
@@ -1529,13 +1631,16 @@ impl Pool {
         e: &Endpoint,
         capacity: Arc<DriverCapacity>,
         attempt: &mut Option<Attempt>,
+        policy: &crate::upstream_policy::UpstreamPolicy,
     ) -> Result<Connection> {
-        let duration = Duration::from_millis(self.limits.connect_ms);
+        let duration = policy.connect;
         let mut address = None;
+        let mut peer = None;
         let transport = if cfg!(feature = "application")
-            && e.config.protocol.application().is_some()
+            && (e.config.protocol.application().is_some()
+                || e.config.protocol == UpstreamProtocol::Memcached)
         {
-            let socket: crate::application::Socket =
+            let raw: crate::application::Socket =
                 if let Some(path) = e.config.address.strip_prefix("unix:") {
                     Box::new(
                         timeout(duration, UnixStream::connect(path))
@@ -1543,10 +1648,20 @@ impl Pool {
                             .map_err(|_| anyhow!("unix_connect_timeout"))??,
                     )
                 } else {
-                    let (socket, token) = self.connect_tcp(e, attempt, duration).await?;
+                    let (socket, token, selected) = self.connect_tcp(e, attempt, policy).await?;
                     address = token;
+                    peer = Some(selected);
                     Box::new(socket)
                 };
+            let socket: crate::application::Socket = if let Some(settings) = &e.config.tls {
+                let stream = Self::handshake_tls(e, settings, raw, attempt, policy).await?;
+                if !dns::Address::current(&address) {
+                    return Err(anyhow!("dns_address_retired"));
+                }
+                Box::new(stream)
+            } else {
+                raw
+            };
             Exclusive::Application {
                 socket: Some(socket),
                 returned: None,
@@ -1556,7 +1671,33 @@ impl Pool {
             http.max_headers(self.limits.max_headers)
                 .max_header_size(self.limits.max_header_bytes)
                 .max_buf_size(self.limits.max_header_bytes);
-            let (sender, driver) = if let Some(path) = e.config.address.strip_prefix("unix:") {
+            let (sender, driver) = if policy.http1_wire_idle {
+                let raw: Box<dyn PoolIo> = if let Some(path) =
+                    e.config.address.strip_prefix("unix:")
+                {
+                    Box::new(
+                        timeout(duration, UnixStream::connect(path))
+                            .await
+                            .map_err(|_| anyhow!("unix_connect_timeout"))??,
+                    )
+                } else {
+                    let (socket, token, selected) = self.connect_tcp(e, attempt, policy).await?;
+                    address = token;
+                    peer = Some(selected);
+                    Box::new(socket)
+                };
+                let raw = crate::transport::UpstreamIdle::new(
+                    raw,
+                    policy.wire_read_idle.then_some(policy.read_idle),
+                    policy.wire_write_idle.then_some(policy.write_idle),
+                );
+                let io = TokioIo::new(diagnostics::Io::new(raw, "upstream", Some(capacity.id)));
+                let (sender, conn) = timeout(duration, http.handshake(io)).await??;
+                (
+                    sender,
+                    spawn_driver(conn.with_upgrades(), capacity.clone(), "upstream_http1"),
+                )
+            } else if let Some(path) = e.config.address.strip_prefix("unix:") {
                 let socket = timeout(duration, UnixStream::connect(path))
                     .await
                     .map_err(|_| anyhow!("unix_connect_timeout"))??;
@@ -1567,26 +1708,11 @@ impl Pool {
                     spawn_driver(conn.with_upgrades(), capacity.clone(), "upstream_http1"),
                 )
             } else {
-                let (socket, token) = self.connect_tcp(e, attempt, duration).await?;
+                let (socket, token, selected) = self.connect_tcp(e, attempt, policy).await?;
                 address = token;
+                peer = Some(selected);
                 let io: Box<dyn PoolIo> = if let Some(tls_config) = &e.config.tls {
-                    let client = e
-                        .tls_client
-                        .clone()
-                        .ok_or_else(|| anyhow!("upstream_tls_not_prepared"))?;
-                    let name = tls::server_name(tls_config)?;
-                    let tls_start = attempt.is_some().then(Instant::now);
-                    let stream = timeout(
-                        Duration::from_millis(self.limits.tls_handshake_ms),
-                        tokio_rustls::TlsConnector::from(client).connect(name, socket),
-                    )
-                    .await
-                    .map_err(|_| anyhow!("tls_handshake_timeout"))?
-                    .map_err(|_| anyhow!("tls_handshake_error"))?;
-                    if let Some(attempt) = attempt {
-                        attempt.tls_ms = tls_start.map(ms);
-                    }
-                    Box::new(stream)
+                    Box::new(Self::handshake_tls(e, tls_config, socket, attempt, policy).await?)
                 } else {
                     Box::new(socket)
                 };
@@ -1608,6 +1734,7 @@ impl Pool {
         };
         self.metrics.new_connections.fetch_add(1, Ordering::Relaxed);
         let connection = Connection {
+            peer,
             address,
             transport,
             id: capacity.id,
@@ -1615,6 +1742,7 @@ impl Pool {
             idle_since: Instant::now(),
             _capacity: capacity,
             idle_credit: None,
+            wire_idle: policy.http1_wire_idle,
         };
         anyhow::ensure!(
             dns::Address::current(&connection.address),
@@ -1626,15 +1754,22 @@ impl Pool {
         &self,
         e: &Endpoint,
         attempt: &mut Option<Attempt>,
-        duration: Duration,
-    ) -> Result<(TcpStream, Option<dns::Address>)> {
+        policy: &crate::upstream_policy::UpstreamPolicy,
+    ) -> Result<(TcpStream, Option<dns::Address>, SocketAddr)> {
         let dns_start = attempt.is_some().then(Instant::now);
-        let (chosen, address) = if let Some(resolved) = e.resolved_address().await? {
+        let resolved = if policy.explicit_dns {
+            timeout(policy.dns, e.resolved_address())
+                .await
+                .map_err(|_| anyhow!("dns_timeout"))??
+        } else {
+            e.resolved_address().await?
+        };
+        let (chosen, address) = if let Some(resolved) = resolved {
             (resolved.0, Some(resolved.1))
         } else if let Ok(address) = e.config.address.parse::<SocketAddr>() {
             (address, None)
         } else {
-            let _refresh = timeout(duration, e.resolving.acquire())
+            let _refresh = timeout(policy.dns, e.resolving.acquire())
                 .await
                 .map_err(|_| anyhow!("dns_timeout"))??;
             let cached = e
@@ -1647,11 +1782,12 @@ impl Pool {
             let addresses = match cached {
                 Some(ips) => ips,
                 None => {
-                    let ips: Vec<_> = timeout(duration, tokio::net::lookup_host(&e.config.address))
-                        .await
-                        .map_err(|_| anyhow!("dns_timeout"))??
-                        .take(64)
-                        .collect();
+                    let ips: Vec<_> =
+                        timeout(policy.dns, tokio::net::lookup_host(&e.config.address))
+                            .await
+                            .map_err(|_| anyhow!("dns_timeout"))??
+                            .take(64)
+                            .collect();
                     if ips.is_empty() {
                         return Err(anyhow!("dns_no_answers"));
                     }
@@ -1669,18 +1805,58 @@ impl Pool {
             attempt.dns_ms = dns_start.map(ms);
         }
         let tcp_start = attempt.is_some().then(Instant::now);
-        let socket = timeout(duration, TcpStream::connect(chosen))
+        let connect = async {
+            if let Some(source) = policy.source_bind {
+                let socket = if chosen.is_ipv4() {
+                    TcpSocket::new_v4()?
+                } else {
+                    TcpSocket::new_v6()?
+                };
+                socket.bind(source)?;
+                socket.connect(chosen).await
+            } else {
+                TcpStream::connect(chosen).await
+            }
+        };
+        let socket = timeout(policy.connect, connect)
             .await
             .map_err(|_| anyhow!("tcp_connect_timeout"))??;
         socket.set_nodelay(true)?;
-        socket2::SockRef::from(&socket).set_tcp_keepalive(
-            &socket2::TcpKeepalive::new()
-                .with_time(Duration::from_secs(self.limits.tcp_keepalive_secs)),
-        )?;
+        use crate::upstream_policy::SocketKeepalive;
+        match policy.socket_keepalive {
+            SocketKeepalive::Native => socket2::SockRef::from(&socket).set_tcp_keepalive(
+                &socket2::TcpKeepalive::new()
+                    .with_time(Duration::from_secs(self.limits.tcp_keepalive_secs)),
+            )?,
+            SocketKeepalive::Off => {}
+            SocketKeepalive::On => {
+                if let Err(error) = socket2::SockRef::from(&socket).set_keepalive(true) {
+                    // The reference leaves the connected socket usable if the kernel
+                    // refuses this optional socket setting.
+                    diagnostics::emit(
+                        "upstream_keepalive_option_failed",
+                        || serde_json::json!({"endpoint": e.config.id, "error": error.to_string()}),
+                    );
+                }
+            }
+        }
         if let Some(attempt) = attempt {
             attempt.tcp_ms = tcp_start.map(ms);
         }
-        Ok((socket, address))
+        Ok((socket, address, chosen))
+    }
+
+    async fn refresh_addresses(
+        endpoint: &Endpoint,
+        policy: &crate::upstream_policy::UpstreamPolicy,
+    ) -> Result<()> {
+        if policy.explicit_dns {
+            timeout(policy.dns, endpoint.refresh_addresses())
+                .await
+                .map_err(|_| anyhow!("dns_timeout"))?
+        } else {
+            endpoint.refresh_addresses().await
+        }
     }
 
     pub fn mark_failed(&self, e: &Endpoint) {
@@ -1780,8 +1956,10 @@ mod pool_tests {
             name: "pooltest".into(),
             stream: None,
             mail: Vec::new(),
+            mail_defaults: None,
             http3: None,
             listeners: Vec::new(),
+            unix_listeners: Vec::new(),
             listen: Some("127.0.0.1:19080".parse().unwrap()),
             admin: "127.0.0.1:19081".parse().unwrap(),
             limits: Limits {
@@ -1817,7 +1995,15 @@ mod pool_tests {
             tls: None,
             http2: Http2Config::default(),
             real_ip: None,
+            upstream_storage: None,
             rate_zones: Default::default(),
+            http_policy: Default::default(),
+            server_policies: Default::default(),
+            server_rewrites: Default::default(),
+            regex_server_names: Vec::new(),
+            variables: Default::default(),
+            maps: Default::default(),
+            variable_program: Default::default(),
             max_connections_per_peer: None,
             upstreams: vec![Upstream {
                 health_check: None,
@@ -1839,8 +2025,12 @@ mod pool_tests {
                 host: "example.test".into(),
                 parent: None,
                 internal: None,
+                http_policy: Default::default(),
+                upstream_policy: None,
                 path_prefix: "/".into(),
                 path_match: crate::config::PathMatch::Prefix,
+                regex_engine: Default::default(),
+                pcre: None,
                 path_pattern: None,
                 headers: None,
                 action: None,
@@ -1848,6 +2038,8 @@ mod pool_tests {
                 compression: None,
                 cache: None,
                 application: None,
+                memcached_key: None,
+                memcached: None,
                 connect_retry: None,
                 allow_clients: None,
                 rate_zone: None,
@@ -1873,7 +2065,7 @@ mod pool_tests {
         cfg.routes.push(hashed);
         let generation = Generation::new(cfg, 1, &HashMap::new());
         let route = &generation.config.routes[0];
-        let client = "192.0.2.1".parse().unwrap();
+        let client = crate::identity::Peer::Ip("192.0.2.1".parse().unwrap());
         let first = AtomicUsize::new(0);
         std::thread::scope(|scope| {
             for _ in 0..8 {
@@ -2140,6 +2332,7 @@ mod pool_tests {
         let mut lease = Lease {
             health_attempt: None,
             connection: Some(Connection {
+                peer: None,
                 address: None,
                 transport: Exclusive::Http1 {
                     sender,
@@ -2150,6 +2343,7 @@ mod pool_tests {
                 idle_since: Instant::now(),
                 _capacity: capacity,
                 idle_credit: None,
+                wire_idle: false,
             }),
             pool,
             generation,

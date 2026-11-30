@@ -3,7 +3,7 @@ use crate::{
     admission::RequestSlot,
     body::{self, BoxError, ProxyBody},
     config::{Limits, Route},
-    expression::{Expression, RequestValues},
+    expression::{Evaluation, Expression, Phase, Program},
     pool::ms,
     static_files,
     telemetry::{Event, Logger},
@@ -31,6 +31,30 @@ use tokio::time::{Instant as TokioInstant, Sleep};
 pub(crate) enum Handler {
     Static(static_files::Policy),
     Direct(Direct),
+    EmptyGif {
+        #[serde(default, skip_serializing_if = "ModifiedSince::is_exact")]
+        if_modified_since: ModifiedSince,
+    },
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Deserialize, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum ModifiedSince {
+    #[default]
+    Exact,
+    Before,
+    Off,
+}
+
+impl ModifiedSince {
+    fn is_exact(&self) -> bool {
+        *self == Self::Exact
+    }
+}
+
+pub(crate) enum Outcome {
+    Response(Response<ProxyBody>),
+    Navigate(crate::execution::Transition, crate::execution::Destination),
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -39,7 +63,7 @@ pub(crate) struct Direct {
     spec: DirectSpec,
     text: Bytes,
     content_type: HeaderValue,
-    expression: Option<Result<Expression, &'static str>>,
+    expression: Option<Expression>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -65,14 +89,11 @@ impl TryFrom<DirectSpec> for Direct {
             "invalid direct response status or body"
         );
         let text = Bytes::copy_from_slice(spec.body.as_bytes());
-        let expression = spec.body_expression.as_deref().map(|source| {
-            if !spec.body.is_empty() || matches!(spec.status, 204 | 205) {
-                return Err(
-                    "body expression requires a response body and cannot accompany literal content",
-                );
-            }
-            Expression::compile(source)
-        });
+        ensure!(
+            spec.body_expression.is_none()
+                || (spec.body.is_empty() && !matches!(spec.status, 204 | 205)),
+            "body expression requires a response body and cannot accompany literal content"
+        );
         let content_type = HeaderValue::from_str(
             spec.content_type
                 .as_deref()
@@ -82,7 +103,7 @@ impl TryFrom<DirectSpec> for Direct {
             spec,
             text,
             content_type,
-            expression,
+            expression: None,
         })
     }
 }
@@ -93,50 +114,96 @@ impl From<Direct> for DirectSpec {
 }
 
 impl Handler {
-    pub fn validate(&self, route: &Route) -> Result<()> {
-        match self {
-            Self::Static(policy) => policy.validate(route)?,
-            Self::Direct(direct) => {
-                if let Some(Err(reason)) = direct.expression {
-                    anyhow::bail!("{reason}");
-                }
+    pub(crate) fn apply_default_type(&mut self, default: Option<&HeaderValue>) {
+        if let (Self::Direct(direct), Some(default)) = (self, default) {
+            if direct.spec.content_type.is_none() {
+                direct.content_type = default.clone();
             }
+        }
+    }
+
+    pub(crate) fn compile_expressions(
+        &mut self,
+        program: &Program,
+        scope: &crate::config_compiler::HttpPolicy,
+    ) -> Result<()> {
+        if let Self::Static(policy) = self {
+            return policy.compile_expressions(program, scope);
+        }
+        if let Self::Direct(direct) = self {
+            direct.expression = direct
+                .spec
+                .body_expression
+                .as_deref()
+                .map(|source| program.compile(source, Phase::PostAccess))
+                .transpose()?;
         }
         Ok(())
     }
-    pub async fn response<'a, B>(
+
+    pub(crate) fn needs_evaluation(&self) -> bool {
+        match self {
+            Self::Static(policy) => policy.needs_evaluation(),
+            Self::Direct(direct) => direct
+                .expression
+                .as_ref()
+                .is_some_and(|value| value.literal().is_none()),
+            Self::EmptyGif { .. } => false,
+        }
+    }
+
+    pub(crate) fn named_terminal(&self) -> Option<&str> {
+        match self {
+            Self::Static(policy) => policy.named_terminal(),
+            Self::Direct(_) | Self::EmptyGif { .. } => None,
+        }
+    }
+
+    pub fn validate(&self, route: &Route) -> Result<()> {
+        if let Self::Static(policy) = self {
+            policy.validate(route)?;
+        }
+        Ok(())
+    }
+    pub async fn response<B>(
         &self,
-        request: &'a Request<B>,
+        request: &Request<B>,
         route: &Route,
         compression: Option<(&crate::compression::Policy, crate::compression::Choice)>,
-        values: impl FnOnce() -> RequestValues<'a, B>,
-    ) -> Response<ProxyBody> {
+        evaluation: Option<&mut Evaluation<'_>>,
+        main_request: bool,
+    ) -> Outcome {
         match self {
-            Self::Static(policy) => policy.response(request, route, compression).await,
+            Self::Static(policy) => {
+                policy
+                    .response(request, route, compression, evaluation)
+                    .await
+            }
+            Self::EmptyGif { if_modified_since } => {
+                Outcome::Response(empty_gif(request, *if_modified_since, main_request))
+            }
             Self::Direct(direct) => {
-                let text = if let Some(expression) = &direct.expression {
-                    let result = expression
-                        .as_ref()
-                        .expect("validated body expression")
-                        .evaluate(
-                            direct
-                                .spec
-                                .body_expression
-                                .as_deref()
-                                .expect("expression source"),
-                            values(),
-                        );
-                    match result {
-                        Ok(rendered) => Bytes::from(rendered),
-                        Err(()) => {
-                            return Response::builder()
-                                .status(500)
-                                .body(body::full(""))
-                                .unwrap()
+                let text = match &direct.expression {
+                    None => direct.text.clone(),
+                    Some(expression) => {
+                        if let Some(literal) = expression.literal() {
+                            literal.clone()
+                        } else {
+                            match expression
+                                .evaluate(evaluation.expect("dynamic response evaluation"))
+                            {
+                                Ok(rendered) => rendered,
+                                Err(()) => {
+                                    return Outcome::Response(
+                                        Response::builder()
+                                            .status(500)
+                                            .body(body::full(""))
+                                            .unwrap(),
+                                    )
+                                }
+                            }
                         }
                     }
-                } else {
-                    direct.text.clone()
                 };
                 let status =
                     StatusCode::from_u16(direct.spec.status).expect("validated direct status");
@@ -146,16 +213,87 @@ impl Handler {
                         .header("content-type", &direct.content_type)
                         .header("content-length", text.len());
                 }
-                response
-                    .body(body::full(if request.method() == Method::HEAD {
-                        Bytes::new()
-                    } else {
-                        text
-                    }))
-                    .unwrap()
+                Outcome::Response(
+                    response
+                        .body(body::full(if request.method() == Method::HEAD {
+                            Bytes::new()
+                        } else {
+                            text
+                        }))
+                        .unwrap(),
+                )
             }
         }
     }
+}
+
+fn empty_gif<B>(
+    request: &Request<B>,
+    modified_since: ModifiedSince,
+    main_request: bool,
+) -> Response<ProxyBody> {
+    use hyper::header::{
+        CONTENT_LENGTH, CONTENT_TYPE, IF_MATCH, IF_MODIFIED_SINCE, IF_NONE_MATCH,
+        IF_UNMODIFIED_SINCE, LAST_MODIFIED,
+    };
+    // A single transparent pixel. The wire bytes and modification time are
+    // part of the empty_gif compatibility contract.
+    const GIF: &[u8; 43] =
+        b"GIF89a\x01\0\x01\0\x80\x01\0\0\0\0\xff\xff\xff\x21\xf9\x04\x01\0\0\x01\0\x2c\0\0\0\0\x01\0\x01\0\0\x02\x02\x4c\x01\0\x3b";
+    const MODIFIED: &str = "Mon, 28 Sep 1970 06:00:00 GMT";
+
+    let head = request.method() == Method::HEAD;
+    let empty = |status| {
+        Response::builder()
+            .status(status)
+            .body(body::full(""))
+            .unwrap()
+    };
+    if request.method() != Method::GET && !head {
+        return empty(StatusCode::METHOD_NOT_ALLOWED);
+    }
+    let actual = std::time::UNIX_EPOCH + Duration::from_secs(23_349_600);
+    let headers = request.headers();
+    let date = |value: &HeaderValue| httpdate::parse_http_date(value.to_str().ok()?).ok();
+    if main_request {
+        if headers
+            .get(IF_UNMODIFIED_SINCE)
+            .is_some_and(|value| date(value).is_none_or(|limit| actual > limit))
+            || headers
+                .get(IF_MATCH)
+                .is_some_and(|value| value.as_bytes() != b"*")
+        {
+            return empty(StatusCode::PRECONDITION_FAILED);
+        }
+        let ims = headers.get(IF_MODIFIED_SINCE);
+        let inm = headers.get(IF_NONE_MATCH);
+        if (ims.is_some() || inm.is_some())
+            && ims.is_none_or(|value| {
+                date(value).is_some_and(|limit| match modified_since {
+                    ModifiedSince::Off => false,
+                    ModifiedSince::Exact => actual == limit,
+                    ModifiedSince::Before => actual <= limit,
+                })
+            })
+            && inm.is_none_or(|value| value.as_bytes() == b"*")
+        {
+            return Response::builder()
+                .status(StatusCode::NOT_MODIFIED)
+                .header(LAST_MODIFIED, MODIFIED)
+                .body(body::full(""))
+                .unwrap();
+        }
+    }
+    Response::builder()
+        .header(CONTENT_TYPE, "image/gif")
+        .header(CONTENT_LENGTH, GIF.len())
+        .header(LAST_MODIFIED, MODIFIED)
+        .body(body::full(if head {
+            Bytes::new()
+        } else {
+            Bytes::from_static(GIF)
+        }))
+        .unwrap()
 }
 
 pub(crate) struct Completion {

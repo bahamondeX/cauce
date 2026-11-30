@@ -135,14 +135,17 @@ def verify_inputs(input_folder):
             if metadata["profile"] != profile or metadata["platform"] != "linux/" + arch:
                 raise ValueError(f"profile or platform mismatch for {directory}")
             artifacts[profile, arch] = data
-            provenance.add((metadata["source_commit"], metadata["source_tree"], metadata["cargo_lock_sha256"]))
-    (source, tree, lock), = provenance
+            provenance.add((metadata["source_commit"], metadata["source_tree"], metadata["cargo_lock_sha256"],
+                            metadata.get("source_archive_sha256")))
+    (source, tree, lock, archive), = provenance
     if not re.fullmatch("[0-9a-f]{40}", source) or git("rev-parse", source + "^{commit}").decode().strip() != source:
         raise ValueError("expected an exact Cauce source commit")
     if git("rev-parse", source + "^{tree}").decode().strip() != tree:
         raise ValueError("source tree does not match the recorded identity")
     if sha256(git("show", source + ":Cargo.lock")).hexdigest() != lock:
         raise ValueError("Cargo.lock does not match the recorded identity")
+    if archive is not None and sha256(git("archive", source)).hexdigest() != archive:
+        raise ValueError("source archive does not match the recorded identity")
     return source, artifacts
 
 
@@ -174,6 +177,8 @@ def stage(destination, source, artifacts, bases):
             images.append({**descriptor, "platform": reference["platform"]})
             sizes.append({
                 "architecture": arch, "profile": profile, "manifest": descriptor["digest"],
+                "config_digest": image_config["digest"],
+                "layers": [item["digest"] for item in image["layers"]],
                 "base_manifest": reference["digest"], "layer_bytes": sum(item["size"] for item in image["layers"]),
                 "cauce_layer_bytes": app["size"], "cauce_layer_digest": app["digest"],
                 "executable_sha256": {name: digest(raw) for name, raw in executables.items()},

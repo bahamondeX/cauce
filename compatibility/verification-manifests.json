@@ -1,26 +1,5039 @@
 {
   "reference": "NGINX OSS 1.30.8",
   "registrations": {
+    "oss/src/stream/ngx_stream_access_module.c/ngx_stream_access_module/deny/1": {
+      "module": "ngx_stream_access_module",
+      "fixture": "stream-access-deny-tcp",
+      "scope_version": 1,
+      "context": [
+        "NGX_STREAM_MAIN_CONF",
+        "NGX_STREAM_SRV_CONF"
+      ],
+      "arguments": "A literal address, CIDR or all keyword.",
+      "default": "An unmatched connection can proceed.",
+      "inheritance": "A listener with local rules replaces the parent rule list.",
+      "implementation": [
+        "src/stream/config.rs",
+        "src/stream/tcp.rs",
+        "src/stream/mod.rs"
+      ],
+      "required": {
+        "valid_arguments": [
+          "inherited-literal",
+          "listener-cidr",
+          "listener-all"
+        ],
+        "invalid_arguments": [
+          "invalid-source"
+        ],
+        "defaults": [
+          "implicit-allow-on-no-match"
+        ],
+        "contexts": [
+          "inherited-literal",
+          "listener-cidr"
+        ],
+        "inheritance": [
+          "inherited-literal",
+          "listener-cidr"
+        ],
+        "boundary": [
+          "listener-all",
+          "implicit-allow-on-no-match"
+        ],
+        "interactions": [
+          "inherited-literal"
+        ],
+        "observable": [
+          "inherited-literal",
+          "listener-cidr",
+          "listener-all"
+        ]
+      },
+      "applicability": {
+        "profiles": [
+          "full",
+          "network"
+        ],
+        "scope": "IPv4 loopback Stream TCP, inherited and listener-local address authorization."
+      },
+      "excluded_comparisons": "Only handler bytes and orderly EOF. Error-log wording and other address families are excluded.",
+      "open_obligations": {
+        "unix_ingress": "Stream AF_UNIX ingress is outside the Cauce scope.",
+        "other_transports": "The reviewed registration proof covers IPv4 TCP. IPv6 and UDP interaction coverage remains independent."
+      }
+    },
+    "oss/src/stream/ngx_stream_access_module.c/ngx_stream_access_module/allow/0": {
+      "module": "ngx_stream_access_module",
+      "fixture": "stream-access-allow-tcp",
+      "scope_version": 1,
+      "context": [
+        "NGX_STREAM_MAIN_CONF",
+        "NGX_STREAM_SRV_CONF"
+      ],
+      "arguments": "A literal address, CIDR or all keyword.",
+      "default": "An unmatched connection can proceed.",
+      "inheritance": "A listener with local rules replaces the parent rule list.",
+      "implementation": [
+        "src/stream/config.rs",
+        "src/stream/tcp.rs",
+        "src/stream/mod.rs"
+      ],
+      "required": {
+        "valid_arguments": [
+          "inherited-literal",
+          "listener-cidr",
+          "listener-all"
+        ],
+        "invalid_arguments": [
+          "invalid-source"
+        ],
+        "defaults": [
+          "implicit-allow-on-no-match"
+        ],
+        "contexts": [
+          "inherited-literal",
+          "listener-cidr"
+        ],
+        "inheritance": [
+          "inherited-literal",
+          "listener-cidr"
+        ],
+        "boundary": [
+          "listener-all",
+          "implicit-allow-on-no-match"
+        ],
+        "interactions": [
+          "inherited-literal"
+        ],
+        "observable": [
+          "inherited-literal",
+          "listener-cidr",
+          "listener-all"
+        ]
+      },
+      "applicability": {
+        "profiles": [
+          "full",
+          "network"
+        ],
+        "scope": "IPv4 loopback Stream TCP, inherited and listener-local address authorization."
+      },
+      "excluded_comparisons": "Only handler bytes and orderly EOF. Error-log wording and other address families are excluded.",
+      "open_obligations": {
+        "unix_ingress": "Stream AF_UNIX ingress is outside the Cauce scope.",
+        "other_transports": "The reviewed registration proof covers IPv4 TCP. IPv6 and UDP interaction coverage remains independent."
+      }
+    },
+    "oss/src/stream/ngx_stream_return_module.c/ngx_stream_return_module/return/0": {
+      "module": "ngx_stream_return_module",
+      "fixture": "stream-return-tcp",
+      "scope_version": 1,
+      "context": [
+        "NGX_STREAM_SRV_CONF"
+      ],
+      "arguments": "One literal or complex text argument.",
+      "default": "No Return handler is installed unless configured.",
+      "inheritance": "Return is configured per server.",
+      "implementation": [
+        "src/stream/config.rs",
+        "src/stream/tcp.rs",
+        "src/expression.rs"
+      ],
+      "required": {
+        "valid_arguments": [
+          "literal-response",
+          "address-expression"
+        ],
+        "invalid_arguments": [
+          "missing-return-argument"
+        ],
+        "defaults": [
+          "ordinary-proxy-without-return"
+        ],
+        "contexts": [
+          "literal-response",
+          "invalid-main-context"
+        ],
+        "inheritance": [
+          "ordinary-proxy-without-return"
+        ],
+        "boundary": [
+          "empty-response",
+          "bounded-long-response"
+        ],
+        "interactions": [
+          "address-expression"
+        ],
+        "observable": [
+          "literal-response",
+          "address-expression",
+          "empty-response",
+          "bounded-long-response"
+        ]
+      },
+      "applicability": {
+        "profiles": [
+          "full",
+          "network"
+        ],
+        "scope": "IPv4 loopback Stream TCP with static text, address expressions, and read-to-EOF observation."
+      },
+      "excluded_comparisons": "No normalization beyond base64 wire encoding. TCP flags, TLS, UDP and timing are outside this fixture.",
+      "open_obligations": {
+        "transports": "The Cauce return handler covers TCP. UDP Return remains outside scope.",
+        "expression_context": "Cauce return expressions expose a bounded connection-variable surface. General NGINX variables and expression semantics differ."
+      }
+    },
+    "oss/src/http/modules/ngx_http_empty_gif_module.c/ngx_http_empty_gif_module/empty_gif/0": {
+      "module": "ngx_http_empty_gif_module",
+      "fixture": "http-empty-gif",
+      "scope_version": 1,
+      "context": [
+        "NGX_HTTP_LOC_CONF"
+      ],
+      "arguments": "A bare, zero-argument location directive.",
+      "default": "No explicit pixel handler is installed.",
+      "inheritance": "The selected content handler is local to the location. A nested location may install an independent handler.",
+      "implementation": [
+        "src/content.rs:empty_gif",
+        "src/proxy.rs:dispatch"
+      ],
+      "required": {
+        "valid_arguments": [
+          "get-exact-bytes"
+        ],
+        "invalid_arguments": [
+          "invalid-arity"
+        ],
+        "defaults": [
+          "unconfigured",
+          "later-date-default"
+        ],
+        "contexts": [
+          "invalid-http-context",
+          "invalid-server-context",
+          "get-exact-bytes"
+        ],
+        "inheritance": [
+          "unconfigured"
+        ],
+        "boundary": [
+          "head-representation-headers",
+          "post-rejected",
+          "options-rejected",
+          "range-ignored",
+          "invalid-modified",
+          "invalid-unmodified"
+        ],
+        "interactions": [
+          "exact-date",
+          "earlier-unmodified",
+          "equal-unmodified",
+          "match-wildcard",
+          "match-without-etag",
+          "none-match-wildcard",
+          "none-match-without-etag",
+          "both-preconditions",
+          "before-mode",
+          "off-mode"
+        ],
+        "observable": [
+          "get-exact-bytes",
+          "head-representation-headers"
+        ]
+      },
+      "applicability": {
+        "profiles": [
+          "core",
+          "web",
+          "network",
+          "edge",
+          "application",
+          "full"
+        ],
+        "scope": "HTTP locations with the fixed GIF content handler. Core policy controls oversized or invalid request rejection."
+      },
+      "excluded_comparisons": "Generic core error bodies and incidental transport headers are excluded. Successful representation bytes, validator, content type and length are compared exactly.",
+      "open_obligations": {}
+    },
     "oss/src/http/ngx_http_core_module.c/ngx_http_core_module/internal/29": {
       "module": "ngx_http_core_module",
       "fixture": "http-core-internal",
-      "context": ["NGX_HTTP_LOC_CONF"],
+      "context": [
+        "NGX_HTTP_LOC_CONF"
+      ],
       "arguments": "No arguments. A second declaration in the same location is invalid.",
       "default": "External requests may enter a location without the inherited flag.",
       "inheritance": "The nearest declared location flag applies to nested locations.",
-      "implementation": ["src/config.rs:merge_location", "src/proxy.rs:handle"],
+      "implementation": [
+        "src/config.rs:merge_location",
+        "src/execution.rs",
+        "src/proxy.rs:dispatch",
+        "src/static_files.rs"
+      ],
       "required": {
-        "valid_arguments": ["external-private", "rewrite-into-inherited-private"],
-        "invalid_arguments": ["reject-argument", "reject-duplicate"],
-        "defaults": ["public-default-and-sibling"],
-        "contexts": ["external-private", "reject-server-context"],
-        "inheritance": ["inherited-private", "rewrite-into-inherited-private", "public-default-and-sibling"],
-        "boundary": ["guard-before-location-rewrite"],
-        "interactions": ["guard-before-location-rewrite", "rewrite-into-inherited-private"],
-        "observable": ["external-private", "rewrite-into-inherited-private"],
-        "reload": ["generation-before", "generation-after"]
+        "valid_arguments": [
+          "external-private",
+          "rewrite-into-inherited-private"
+        ],
+        "invalid_arguments": [
+          "reject-argument",
+          "reject-duplicate"
+        ],
+        "defaults": [
+          "public-default-and-sibling"
+        ],
+        "contexts": [
+          "external-private",
+          "reject-server-context"
+        ],
+        "inheritance": [
+          "inherited-private",
+          "rewrite-into-inherited-private",
+          "public-default-and-sibling"
+        ],
+        "boundary": [
+          "guard-before-location-rewrite"
+        ],
+        "interactions": [
+          "guard-before-location-rewrite",
+          "rewrite-into-inherited-private",
+          "error-page-into-inherited-private",
+          "try-files-into-inherited-private",
+          "index-into-private"
+        ],
+        "observable": [
+          "external-private",
+          "rewrite-into-inherited-private"
+        ],
+        "reload": [
+          "generation-before",
+          "generation-after"
+        ]
       },
-      "excluded_comparisons": "Default 404 bodies and runtime-generated headers differ outside the access decision. Successful response bodies in this fixture must match."
+      "excluded_comparisons": "Default 404 bodies and runtime-generated headers differ outside the access decision. Successful response bodies in this fixture must match.",
+      "applicability": {
+        "protocol": "Cleartext HTTP/1.1 with explicit loopback listeners and literal nested locations.",
+        "profiles": [
+          "core",
+          "web",
+          "network",
+          "edge",
+          "application",
+          "full"
+        ],
+        "covered_internal_mechanisms": [
+          "rewrite last",
+          "URI error_page",
+          "terminal URI try_files",
+          "index reselection"
+        ]
+      },
+      "open_obligations": {
+        "error_page": "URI entry verified; verify named-location entry and broader error interception.",
+        "try_files": "Terminal URI entry verified; verify named-location entry and variable and filesystem edge cases.",
+        "index": "Relative static index reselection verified; verify alias, dynamic and absolute-index handling.",
+        "X-Accel-Redirect": "Verify trusted upstream-only dispatch, header filtering, and spoofed request denial.",
+        "SSI": "Verify virtual includes and subrequest restriction handling.",
+        "auth_request": "Verify subrequest access, status propagation, and context isolation.",
+        "mirror": "Verify background internal subrequest access and independent lifetime.",
+        "other_internal_entries": "Audit named locations, addition filters, and all callers of ngx_http_internal_redirect and ngx_http_subrequest."
+      },
+      "scope_version": 2
+    },
+    "oss/src/http/modules/ngx_http_headers_filter_module.c/ngx_http_headers_filter_module/add_header_inherit/1": {
+      "module": "ngx_http_headers_filter_module",
+      "fixture": "http-response-header",
+      "scope_version": 1,
+      "context": [
+        "NGX_HTTP_MAIN_CONF",
+        "NGX_HTTP_SRV_CONF",
+        "NGX_HTTP_LOC_CONF",
+        "NGX_HTTP_LIF_CONF"
+      ],
+      "arguments": "on, off or merge.",
+      "default": "No output edit. Inheritance mode defaults to on.",
+      "inheritance": "Effective fields merge through HTTP, server and location scopes.",
+      "implementation": [
+        "src/headers.rs",
+        "src/response_fields.rs",
+        "src/config_compiler.rs",
+        "src/proxy.rs"
+      ],
+      "required": {
+        "valid_arguments": [
+          "merge-dynamic-and-empty"
+        ],
+        "invalid_arguments": [
+          "reject-invalid-field"
+        ],
+        "defaults": [
+          "inherit-global"
+        ],
+        "contexts": [
+          "inherit-global"
+        ],
+        "inheritance": [
+          "inherit-global",
+          "merge-dynamic-and-empty",
+          "inherit-off"
+        ],
+        "boundary": [
+          "merge-dynamic-and-empty"
+        ],
+        "interactions": [
+          "always-on-error"
+        ],
+        "observable": [
+          "merge-dynamic-and-empty"
+        ]
+      },
+      "applicability": {
+        "profiles": [
+          "full"
+        ],
+        "scope": "Local HTTP keepalive responses on HTTP/1.1 or on HTTP/2 for selected trailer cases."
+      },
+      "excluded_comparisons": "Generic failure bodies and incidental headers are outside the contract.",
+      "open_obligations": {
+        "contexts": "Conditional configuration, the complete status matrix and behavior on early internal redirects and local failures need more evidence.",
+        "special_fields": "Restricted field ownership and exact repeated-field lifecycle are still open."
+      }
+    },
+    "oss/src/http/ngx_http_core_module.c/ngx_http_core_module/default_type/15": {
+      "module": "ngx_http_core_module",
+      "fixture": "http-core-default-type",
+      "context": [
+        "NGX_HTTP_MAIN_CONF",
+        "NGX_HTTP_SRV_CONF",
+        "NGX_HTTP_LOC_CONF"
+      ],
+      "arguments": "One string argument; Cauce validates an ASCII media type and accepts its default reset.",
+      "default": "NGINX text/plain.",
+      "inheritance": "Nearest explicit value.",
+      "required": {
+        "valid_arguments": [
+          "default-type-location"
+        ],
+        "invalid_arguments": [
+          "reject-default-type-object"
+        ],
+        "defaults": [
+          "default-type-inherits"
+        ],
+        "contexts": [
+          "default-type-inherits"
+        ],
+        "inheritance": [
+          "default-type-inherits"
+        ],
+        "boundary": [
+          "default-type-mime-map-priority"
+        ],
+        "interactions": [
+          "default-type-mime-map-priority"
+        ],
+        "observable": [
+          "default-type-location"
+        ]
+      },
+      "excluded_comparisons": "Compare Content-Type and exact body bytes. Other headers are outside MIME selection.",
+      "applicability": {
+        "protocol": "HTTP/1.1 on loopback.",
+        "profiles": [
+          "core",
+          "web",
+          "network",
+          "edge",
+          "application",
+          "full"
+        ]
+      },
+      "open_obligations": {
+        "defaults": "Unconfigured native content defaults differ from NGINX text/plain.",
+        "type_table": "Configurable extension/type mappings and additional content handlers.",
+        "lifecycle": "Reload, conditional responses and full boundary behavior."
+      }
+    },
+    "oss/src/http/modules/ngx_http_map_module.c/ngx_http_map_module/map/0": {
+      "module": "ngx_http_map_module",
+      "fixture": "http-map",
+      "context": [
+        "NGX_HTTP_MAIN_CONF"
+      ],
+      "arguments": "HTTP block defining one variable from an input expression, ordered regexes and literal or hostname keys.",
+      "default": "Empty when default is absent.",
+      "inheritance": "Map definitions belong to HTTP configuration.",
+      "required": {
+        "valid_arguments": [
+          "exact",
+          "shorthand"
+        ],
+        "invalid_arguments": [
+          "map-reject-duplicate-key"
+        ],
+        "defaults": [
+          "fallback"
+        ],
+        "contexts": [
+          "map-reject-server-context"
+        ],
+        "inheritance": [
+          "exact"
+        ],
+        "boundary": [
+          "wide",
+          "prefix",
+          "suffix"
+        ],
+        "interactions": [
+          "redirect-after-rewrite"
+        ],
+        "observable": [
+          "shorthand"
+        ]
+      },
+      "excluded_comparisons": "Compare selected header lists and exact request bodies. The synthetic redirect HTML body is excluded.",
+      "applicability": {
+        "protocol": "HTTP/1.1 on loopback.",
+        "profiles": [
+          "core",
+          "web",
+          "network",
+          "edge",
+          "application",
+          "full"
+        ]
+      },
+      "open_obligations": {
+        "syntax": "include, escaped reserved keys, directive-specific hash sizing and full accepted grammar.",
+        "volatile": "Cross-phase volatile and lazy semantics and older capture interactions.",
+        "regex": "Full pattern, capture, byte case-folding and limit equivalence; supported shared cases have separate diagnostics.",
+        "lifecycle": "Reload, resource and boundary behavior."
+      }
+    },
+    "oss/src/http/modules/ngx_http_fastcgi_module.c/ngx_http_fastcgi_module/fastcgi_read_timeout/39": {
+      "module": "ngx_http_fastcgi_module",
+      "fixture": "http-fastcgi-read-idle",
+      "context": [
+        "NGX_HTTP_MAIN_CONF",
+        "NGX_HTTP_SRV_CONF",
+        "NGX_HTTP_LOC_CONF"
+      ],
+      "arguments": "One ngx_conf_set_msec_slot duration, with duplicate declarations rejected.",
+      "default": "60000 ms from the protocol module's ngx_conf_merge_msec_value.",
+      "inheritance": "An unset value inherits the preceding HTTP, server or location scope.",
+      "implementation": [
+        "src/upstream_policy.rs",
+        "src/application/mod.rs",
+        "src/upstream_buffer/progressive.rs:Progressive::produce"
+      ],
+      "required": {
+        "valid_arguments": [
+          "inherited-progress",
+          "override-progress"
+        ],
+        "invalid_arguments": [
+          "reject-duration"
+        ],
+        "defaults": [
+          "inherited-progress"
+        ],
+        "contexts": [
+          "inherited-progress",
+          "override-progress"
+        ],
+        "inheritance": [
+          "inherited-header-stall",
+          "override-permits-slow-header"
+        ],
+        "boundary": [
+          "inherited-header-stall",
+          "override-permits-slow-header",
+          "partial-headers-expire",
+          "partial-body-stall"
+        ],
+        "interactions": [
+          "inherited-progress",
+          "override-permits-slow-header",
+          "partial-body-stall",
+          "progressive-body-progress"
+        ],
+        "observable": [
+          "inherited-progress",
+          "inherited-header-stall",
+          "override-permits-slow-header"
+        ]
+      },
+      "excluded_comparisons": "Compare status and successful entity bytes. Exclude engine-defined error pages and incidental headers.",
+      "applicability": {
+        "profiles": [
+          "full",
+          "application"
+        ],
+        "protocol": "Cleartext fastcgi on a literal TCP address.",
+        "policy": "Application nginx_1_30_8 read timing on cleartext streaming and progressive routes with a larger outer request and header limit."
+      },
+      "open_obligations": {
+        "stock_defaults_and_grammar": "The preset resolves an unset read timeout to 60 seconds inside the process cap. Cauce YAML has its native quantity grammar and safety bounds. NGINX accepts zero and larger composite durations.",
+        "body_stalls": "Streaming stall and progressively buffered completion have exact comparisons. A stalled short progressive response has a different published prefix. Pinned event-pipe flush thresholds retain bytes that Cauce has already sent. Exact flush, backpressure and truncation parity remain open.",
+        "protocol_lifecycle": "Verify retries, client cancellation, transport reuse, and applicable TLS behavior under idle expiry."
+      },
+      "scope_version": 3
+    },
+    "oss/src/http/modules/ngx_http_scgi_module.c/ngx_http_scgi_module/scgi_read_timeout/36": {
+      "module": "ngx_http_scgi_module",
+      "fixture": "http-scgi-read-idle",
+      "context": [
+        "NGX_HTTP_MAIN_CONF",
+        "NGX_HTTP_SRV_CONF",
+        "NGX_HTTP_LOC_CONF"
+      ],
+      "arguments": "One ngx_conf_set_msec_slot duration, with duplicate declarations rejected.",
+      "default": "60000 ms from the protocol module's ngx_conf_merge_msec_value.",
+      "inheritance": "An unset value inherits the preceding HTTP, server or location scope.",
+      "implementation": [
+        "src/upstream_policy.rs",
+        "src/application/mod.rs",
+        "src/upstream_buffer/progressive.rs:Progressive::produce"
+      ],
+      "required": {
+        "valid_arguments": [
+          "inherited-progress",
+          "override-progress"
+        ],
+        "invalid_arguments": [
+          "reject-duration"
+        ],
+        "defaults": [
+          "inherited-progress"
+        ],
+        "contexts": [
+          "inherited-progress",
+          "override-progress"
+        ],
+        "inheritance": [
+          "inherited-header-stall",
+          "override-permits-slow-header"
+        ],
+        "boundary": [
+          "inherited-header-stall",
+          "override-permits-slow-header",
+          "partial-headers-expire",
+          "partial-body-stall"
+        ],
+        "interactions": [
+          "inherited-progress",
+          "override-permits-slow-header",
+          "partial-body-stall",
+          "progressive-body-progress"
+        ],
+        "observable": [
+          "inherited-progress",
+          "inherited-header-stall",
+          "override-permits-slow-header"
+        ]
+      },
+      "excluded_comparisons": "Compare status and successful entity bytes. Exclude engine-defined error pages and incidental headers.",
+      "applicability": {
+        "profiles": [
+          "full",
+          "application"
+        ],
+        "protocol": "Cleartext scgi on a literal TCP address.",
+        "policy": "Application nginx_1_30_8 read timing on cleartext streaming and progressive routes with a larger outer request and header limit."
+      },
+      "open_obligations": {
+        "stock_defaults_and_grammar": "The preset resolves an unset read timeout to 60 seconds inside the process cap. Cauce YAML has its native quantity grammar and safety bounds. NGINX accepts zero and larger composite durations.",
+        "body_stalls": "Streaming stall and progressively buffered completion have exact comparisons. A stalled short progressive response has a different published prefix. Pinned event-pipe flush thresholds retain bytes that Cauce has already sent. Exact flush, backpressure and truncation parity remain open.",
+        "protocol_lifecycle": "Verify retries, client cancellation, transport reuse, and applicable TLS behavior under idle expiry."
+      },
+      "scope_version": 3
+    },
+    "oss/src/http/modules/ngx_http_uwsgi_module.c/ngx_http_uwsgi_module/uwsgi_read_timeout/38": {
+      "module": "ngx_http_uwsgi_module",
+      "fixture": "http-uwsgi-read-idle",
+      "context": [
+        "NGX_HTTP_MAIN_CONF",
+        "NGX_HTTP_SRV_CONF",
+        "NGX_HTTP_LOC_CONF"
+      ],
+      "arguments": "One ngx_conf_set_msec_slot duration, with duplicate declarations rejected.",
+      "default": "60000 ms from the protocol module's ngx_conf_merge_msec_value.",
+      "inheritance": "An unset value inherits the preceding HTTP, server or location scope.",
+      "implementation": [
+        "src/upstream_policy.rs",
+        "src/application/mod.rs",
+        "src/upstream_buffer/progressive.rs:Progressive::produce"
+      ],
+      "required": {
+        "valid_arguments": [
+          "inherited-progress",
+          "override-progress"
+        ],
+        "invalid_arguments": [
+          "reject-duration"
+        ],
+        "defaults": [
+          "inherited-progress"
+        ],
+        "contexts": [
+          "inherited-progress",
+          "override-progress"
+        ],
+        "inheritance": [
+          "inherited-header-stall",
+          "override-permits-slow-header"
+        ],
+        "boundary": [
+          "inherited-header-stall",
+          "override-permits-slow-header",
+          "partial-headers-expire",
+          "partial-body-stall"
+        ],
+        "interactions": [
+          "inherited-progress",
+          "override-permits-slow-header",
+          "partial-body-stall",
+          "progressive-body-progress"
+        ],
+        "observable": [
+          "inherited-progress",
+          "inherited-header-stall",
+          "override-permits-slow-header"
+        ]
+      },
+      "excluded_comparisons": "Compare status and successful entity bytes. Exclude engine-defined error pages and incidental headers.",
+      "applicability": {
+        "profiles": [
+          "full",
+          "application"
+        ],
+        "protocol": "Cleartext uwsgi on a literal TCP address.",
+        "policy": "Application nginx_1_30_8 read timing on cleartext streaming and progressive routes with a larger outer request and header limit."
+      },
+      "open_obligations": {
+        "stock_defaults_and_grammar": "The preset resolves an unset read timeout to 60 seconds inside the process cap. Cauce YAML has its native quantity grammar and safety bounds. NGINX accepts zero and larger composite durations.",
+        "body_stalls": "Streaming stall and progressively buffered completion have exact comparisons. A stalled short progressive response has a different published prefix. Pinned event-pipe flush thresholds retain bytes that Cauce has already sent. Exact flush, backpressure and truncation parity remain open.",
+        "protocol_lifecycle": "Verify retries, client cancellation, transport reuse, and applicable TLS behavior under idle expiry."
+      },
+      "scope_version": 3
+    },
+    "oss/src/http/modules/ngx_http_fastcgi_module.c/ngx_http_fastcgi_module/fastcgi_socket_keepalive/43": {
+      "module": "ngx_http_fastcgi_module",
+      "fixture": "http-fastcgi-socket-keepalive",
+      "context": [
+        "NGX_HTTP_MAIN_CONF",
+        "NGX_HTTP_SRV_CONF",
+        "NGX_HTTP_LOC_CONF"
+      ],
+      "scope_version": 1,
+      "arguments": "One case-insensitive on or off token. A repeated declaration at the same scope is rejected.",
+      "default": "off in the pinned NGINX merge. The migrated effective HTTP policy explicitly carries this default.",
+      "inheritance": "The nearest HTTP, server or location declaration is inherited until explicitly overridden.",
+      "implementation": [
+        "src/upstream_policy.rs",
+        "src/pool.rs:connect_tcp"
+      ],
+      "required": {
+        "valid_arguments": [
+          "explicit-on",
+          "location-off-override"
+        ],
+        "invalid_arguments": [
+          "invalid-arity",
+          "invalid-flag",
+          "duplicate-flag"
+        ],
+        "defaults": [
+          "nginx-default"
+        ],
+        "contexts": [
+          "invalid-context",
+          "inherit-server",
+          "inherit-nested"
+        ],
+        "inheritance": [
+          "inherit-http-after-reload",
+          "inherit-server",
+          "inherit-nested",
+          "location-off-override"
+        ],
+        "boundary": [
+          "explicit-on",
+          "location-off-override",
+          "ipv6-connection",
+          "unix-connection"
+        ],
+        "interactions": [
+          "unix-connection",
+          "ipv6-connection",
+          "fresh-connection",
+          "reused-connection"
+        ],
+        "observable": [
+          "nginx-default",
+          "explicit-on",
+          "location-off-override"
+        ],
+        "reload": [
+          "nginx-default",
+          "inherit-http-after-reload"
+        ]
+      },
+      "excluded_comparisons": "Gateway-added HTTP fields are incidental. The origin reports the kernel SO_KEEPALIVE state for the exact outbound TCP socket. Unix checks successful protocol exchange.",
+      "applicability": {
+        "profiles": [
+          "full",
+          "application"
+        ],
+        "transport": "TCP and Unix upstreams. The operating system controls TCP probe intervals when the reference flag is enabled."
+      },
+      "open_obligations": {}
+    },
+    "oss/src/http/modules/ngx_http_grpc_module.c/ngx_http_grpc_module/grpc_socket_keepalive/14": {
+      "module": "ngx_http_grpc_module",
+      "fixture": "http-grpc-socket-keepalive",
+      "context": [
+        "NGX_HTTP_MAIN_CONF",
+        "NGX_HTTP_SRV_CONF",
+        "NGX_HTTP_LOC_CONF"
+      ],
+      "scope_version": 2,
+      "arguments": "One case-insensitive on or off token. A repeated declaration at the same scope is rejected.",
+      "default": "off in the pinned NGINX merge. The migrated effective HTTP policy explicitly carries this default.",
+      "inheritance": "The nearest HTTP, server or location declaration is inherited until explicitly overridden.",
+      "implementation": [
+        "src/upstream_policy.rs",
+        "src/pool.rs:connect_tcp"
+      ],
+      "required": {
+        "valid_arguments": [
+          "explicit-on",
+          "location-off-override"
+        ],
+        "invalid_arguments": [
+          "invalid-arity",
+          "invalid-flag",
+          "duplicate-flag"
+        ],
+        "defaults": [
+          "nginx-default"
+        ],
+        "contexts": [
+          "invalid-context",
+          "inherit-server",
+          "inherit-nested"
+        ],
+        "inheritance": [
+          "inherit-http-after-reload",
+          "inherit-server",
+          "inherit-nested",
+          "location-off-override"
+        ],
+        "boundary": [
+          "explicit-on",
+          "location-off-override",
+          "ipv6-connection",
+          "unix-connection"
+        ],
+        "interactions": [
+          "unix-connection",
+          "ipv6-connection",
+          "h2-clear-fresh-on",
+          "h2-clear-reused-off",
+          "h2-clear-fresh-off",
+          "h2-tls-fresh-on",
+          "h2-tls-reused-off",
+          "h2-tls-fresh-off"
+        ],
+        "observable": [
+          "nginx-default",
+          "explicit-on",
+          "location-off-override"
+        ],
+        "reload": [
+          "nginx-default",
+          "inherit-http-after-reload"
+        ]
+      },
+      "excluded_comparisons": "Gateway-added HTTP fields are incidental. The origin reports the kernel SO_KEEPALIVE state for the exact outbound TCP socket. Unix checks successful protocol exchange.",
+      "applicability": {
+        "profiles": [
+          "full"
+        ],
+        "transport": "Cleartext and verified TLS HTTP/2 on TCP, including fresh sockets and upstream keepalive reuse. Unix checks protocol interoperability. The OS controls keepalive intervals."
+      },
+      "open_obligations": {}
+    },
+    "oss/src/http/modules/ngx_http_proxy_module.c/ngx_http_proxy_module/proxy_socket_keepalive/51": {
+      "module": "ngx_http_proxy_module",
+      "fixture": "http-proxy-socket-keepalive",
+      "context": [
+        "NGX_HTTP_MAIN_CONF",
+        "NGX_HTTP_SRV_CONF",
+        "NGX_HTTP_LOC_CONF"
+      ],
+      "scope_version": 3,
+      "arguments": "One case-insensitive on or off token. A repeated declaration at the same scope is rejected.",
+      "default": "off in the pinned NGINX merge. The migrated effective HTTP policy explicitly carries this default.",
+      "inheritance": "The nearest HTTP, server or location declaration is inherited until explicitly overridden.",
+      "implementation": [
+        "src/upstream_policy.rs",
+        "src/pool.rs:connect_tcp"
+      ],
+      "required": {
+        "valid_arguments": [
+          "explicit-on",
+          "location-off-override"
+        ],
+        "invalid_arguments": [
+          "invalid-arity",
+          "invalid-flag",
+          "duplicate-flag"
+        ],
+        "defaults": [
+          "nginx-default"
+        ],
+        "contexts": [
+          "invalid-context",
+          "inherit-server",
+          "inherit-nested"
+        ],
+        "inheritance": [
+          "inherit-http-after-reload",
+          "inherit-server",
+          "inherit-nested",
+          "location-off-override"
+        ],
+        "boundary": [
+          "explicit-on",
+          "location-off-override",
+          "ipv6-connection",
+          "unix-connection"
+        ],
+        "interactions": [
+          "unix-connection",
+          "ipv6-connection",
+          "new-on-tls",
+          "reused-off-tls",
+          "new-off-tls",
+          "h2-clear-fresh-on",
+          "h2-clear-reused-off",
+          "h2-clear-fresh-off",
+          "h2-tls-fresh-on",
+          "h2-tls-reused-off",
+          "h2-tls-fresh-off"
+        ],
+        "observable": [
+          "nginx-default",
+          "explicit-on",
+          "location-off-override",
+          "new-on-tls",
+          "reused-off-tls",
+          "new-off-tls"
+        ],
+        "reload": [
+          "nginx-default",
+          "inherit-http-after-reload"
+        ]
+      },
+      "excluded_comparisons": "Gateway-added HTTP fields are incidental. The origin reports the kernel SO_KEEPALIVE state for the exact outbound TCP socket. Unix checks successful protocol exchange.",
+      "applicability": {
+        "profiles": [
+          "full"
+        ],
+        "transport": "HTTP/1 and HTTP/2, cleartext and verified TLS on TCP, including fresh sockets and upstream keepalive reuse. Unix checks protocol interoperability. The OS controls keepalive intervals."
+      },
+      "open_obligations": {}
+    },
+    "oss/src/http/modules/ngx_http_scgi_module.c/ngx_http_scgi_module/scgi_socket_keepalive/39": {
+      "module": "ngx_http_scgi_module",
+      "fixture": "http-scgi-socket-keepalive",
+      "context": [
+        "NGX_HTTP_MAIN_CONF",
+        "NGX_HTTP_SRV_CONF",
+        "NGX_HTTP_LOC_CONF"
+      ],
+      "scope_version": 1,
+      "arguments": "One case-insensitive on or off token. A repeated declaration at the same scope is rejected.",
+      "default": "off in the pinned NGINX merge. The migrated effective HTTP policy explicitly carries this default.",
+      "inheritance": "The nearest HTTP, server or location declaration is inherited until explicitly overridden.",
+      "implementation": [
+        "src/upstream_policy.rs",
+        "src/pool.rs:connect_tcp"
+      ],
+      "required": {
+        "valid_arguments": [
+          "explicit-on",
+          "location-off-override"
+        ],
+        "invalid_arguments": [
+          "invalid-arity",
+          "invalid-flag",
+          "duplicate-flag"
+        ],
+        "defaults": [
+          "nginx-default"
+        ],
+        "contexts": [
+          "invalid-context",
+          "inherit-server",
+          "inherit-nested"
+        ],
+        "inheritance": [
+          "inherit-http-after-reload",
+          "inherit-server",
+          "inherit-nested",
+          "location-off-override"
+        ],
+        "boundary": [
+          "explicit-on",
+          "location-off-override",
+          "ipv6-connection",
+          "unix-connection"
+        ],
+        "interactions": [
+          "unix-connection",
+          "ipv6-connection"
+        ],
+        "observable": [
+          "nginx-default",
+          "explicit-on",
+          "location-off-override"
+        ],
+        "reload": [
+          "nginx-default",
+          "inherit-http-after-reload"
+        ]
+      },
+      "excluded_comparisons": "Gateway-added HTTP fields are incidental. The origin reports the kernel SO_KEEPALIVE state for the exact outbound TCP socket. Unix checks successful protocol exchange.",
+      "applicability": {
+        "profiles": [
+          "full",
+          "application"
+        ],
+        "transport": "TCP and Unix upstreams. The operating system controls TCP probe intervals when the reference flag is enabled."
+      },
+      "open_obligations": {}
+    },
+    "oss/src/http/modules/ngx_http_uwsgi_module.c/ngx_http_uwsgi_module/uwsgi_socket_keepalive/41": {
+      "module": "ngx_http_uwsgi_module",
+      "fixture": "http-uwsgi-socket-keepalive",
+      "context": [
+        "NGX_HTTP_MAIN_CONF",
+        "NGX_HTTP_SRV_CONF",
+        "NGX_HTTP_LOC_CONF"
+      ],
+      "scope_version": 2,
+      "arguments": "One case-insensitive on or off token. A repeated declaration at the same scope is rejected.",
+      "default": "off in the pinned NGINX merge. The migrated effective HTTP policy explicitly carries this default.",
+      "inheritance": "The nearest HTTP, server or location declaration is inherited until explicitly overridden.",
+      "implementation": [
+        "src/upstream_policy.rs",
+        "src/pool.rs:connect_tcp",
+        "src/pool.rs:handshake_tls",
+        "src/tls.rs:load_client"
+      ],
+      "required": {
+        "valid_arguments": [
+          "explicit-on",
+          "location-off-override"
+        ],
+        "invalid_arguments": [
+          "invalid-arity",
+          "invalid-flag",
+          "duplicate-flag"
+        ],
+        "defaults": [
+          "nginx-default"
+        ],
+        "contexts": [
+          "invalid-context",
+          "inherit-server",
+          "inherit-nested"
+        ],
+        "inheritance": [
+          "inherit-http-after-reload",
+          "inherit-server",
+          "inherit-nested",
+          "location-off-override"
+        ],
+        "boundary": [
+          "explicit-on",
+          "location-off-override",
+          "ipv6-connection",
+          "unix-connection"
+        ],
+        "interactions": [
+          "unix-connection",
+          "ipv6-connection",
+          "tls-on",
+          "tls-off",
+          "tls-unix",
+          "tls-wrong-name"
+        ],
+        "observable": [
+          "nginx-default",
+          "explicit-on",
+          "location-off-override"
+        ],
+        "reload": [
+          "nginx-default",
+          "inherit-http-after-reload"
+        ]
+      },
+      "excluded_comparisons": "Gateway-added HTTP fields are incidental. The origin reports the kernel SO_KEEPALIVE state for the exact outbound TCP socket. Unix checks successful protocol exchange.",
+      "applicability": {
+        "profiles": [
+          "full",
+          "application"
+        ],
+        "transport": "TCP and Unix, cleartext and verified TLS. TLS trust and endpoint name must be configured in Cauce. SO_KEEPALIVE uses operating-system probe intervals and is inapplicable to Unix sockets."
+      },
+      "open_obligations": {}
+    },
+    "oss/src/http/ngx_http_core_module.c/ngx_http_core_module/error_page/21": {
+      "module": "ngx_http_core_module",
+      "fixture": "http-error-pages",
+      "scope_version": 2,
+      "context": [
+        "NGX_HTTP_MAIN_CONF",
+        "NGX_HTTP_SRV_CONF",
+        "NGX_HTTP_LOC_CONF",
+        "NGX_HTTP_LIF_CONF"
+      ],
+      "arguments": "One or more source statuses, optional equals status, URI, named location or absolute redirect.",
+      "default": "Without a rule the response remains unchanged. An omitted overwrite preserves the original status for a destination that sends a representation. A new special response replaces that status.",
+      "inheritance": "Nearest declared replacement list. Native YAML has no location-if declaration.",
+      "implementation": [
+        "src/execution.rs",
+        "src/proxy.rs:dispatch"
+      ],
+      "required": {
+        "valid_arguments": [
+          "uri-converts-post",
+          "named-keeps-method-and-arguments",
+          "absolute-redirect"
+        ],
+        "invalid_arguments": [
+          "reject-source-code"
+        ],
+        "defaults": [
+          "error-page-absent",
+          "preserve-source-status"
+        ],
+        "contexts": [
+          "uri-converts-post"
+        ],
+        "inheritance": [
+          "preserve-source-status"
+        ],
+        "boundary": [
+          "head-stays-head"
+        ],
+        "interactions": [
+          "named-keeps-method-and-arguments",
+          "uri-converts-post",
+          "explicit-error-representation",
+          "special-error-replaces-status",
+          "upstream-error-representation"
+        ],
+        "observable": [
+          "preserve-source-status",
+          "absolute-redirect"
+        ]
+      },
+      "excluded_comparisons": "Generated error representation and incidental transport headers are outside this fixture. Selected fields and synthetic successful bodies are compared.",
+      "applicability": {
+        "profiles": [
+          "full"
+        ],
+        "protocol": "Cleartext HTTP/1.1 loopback, literal same-authority destinations."
+      },
+      "open_obligations": {
+        "inheritance_and_context": "Exercise actual HTTP and server inheritance and NGINX location-if configurations.",
+        "expression_and_transport": "Dynamic targets and exact special-response generation are open; verify transport, cache, gateway and body replay interactions."
+      }
+    },
+    "oss/src/http/ngx_http_core_module.c/ngx_http_core_module/recursive_error_pages/60": {
+      "module": "ngx_http_core_module",
+      "fixture": "http-recursive-error-pages",
+      "scope_version": 1,
+      "context": [
+        "NGX_HTTP_MAIN_CONF",
+        "NGX_HTTP_SRV_CONF",
+        "NGX_HTTP_LOC_CONF"
+      ],
+      "arguments": "One case-insensitive on or off flag in NGINX; boolean in Cauce.",
+      "default": "Off.",
+      "inheritance": "The nearest explicitly declared checkbox controls later matching error-page entry.",
+      "implementation": [
+        "src/config_compiler.rs",
+        "src/execution.rs"
+      ],
+      "required": {
+        "valid_arguments": [
+          "recursive-on",
+          "explicit-off"
+        ],
+        "invalid_arguments": [
+          "reject-flag"
+        ],
+        "defaults": [
+          "default-off"
+        ],
+        "contexts": [
+          "recursive-on"
+        ],
+        "inheritance": [
+          "explicit-off"
+        ],
+        "boundary": [
+          "loop-budget"
+        ],
+        "interactions": [
+          "recursive-on",
+          "loop-budget"
+        ],
+        "observable": [
+          "recursive-on",
+          "explicit-off"
+        ]
+      },
+      "excluded_comparisons": "Generated error representation and incidental transport headers are outside this fixture. Selected fields and synthetic successful bodies are compared.",
+      "applicability": {
+        "profiles": [
+          "full"
+        ],
+        "protocol": "Cleartext HTTP/1.1 loopback, literal same-authority destinations."
+      },
+      "open_obligations": {
+        "scope": "Prove server and nested location inheritance and recursion through transport interception and error response filters."
+      }
+    },
+    "oss/src/http/modules/ngx_http_auth_request_module.c/ngx_http_auth_request_module/auth_request/0": {
+      "module": "ngx_http_auth_request_module",
+      "fixture": "http-authorization-subrequest",
+      "scope_version": 2,
+      "context": [
+        "NGX_HTTP_MAIN_CONF",
+        "NGX_HTTP_SRV_CONF",
+        "NGX_HTTP_LOC_CONF"
+      ],
+      "arguments": "One local URI, or off. Cauce accepts a URI object or false.",
+      "default": "Disabled.",
+      "inheritance": "Inherits the nearest enabled setting, including an explicit disable.",
+      "implementation": [
+        "src/subrequest.rs",
+        "src/authentication.rs",
+        "src/proxy.rs:dispatch"
+      ],
+      "required": {
+        "valid_arguments": [
+          "inherited-success-with-assignment",
+          "explicit-off"
+        ],
+        "invalid_arguments": [
+          "reject-empty-target"
+        ],
+        "defaults": [
+          "explicit-off"
+        ],
+        "contexts": [
+          "protected-auth-target"
+        ],
+        "inheritance": [
+          "inherited-success-with-assignment",
+          "explicit-off"
+        ],
+        "boundary": [
+          "challenge",
+          "denial",
+          "service-failure"
+        ],
+        "interactions": [
+          "inherited-success-with-assignment",
+          "protected-auth-target"
+        ],
+        "observable": [
+          "challenge",
+          "denial",
+          "service-failure"
+        ]
+      },
+      "excluded_comparisons": "Generated error representation and incidental transport headers are outside this fixture. Selected fields and synthetic successful bodies are compared.",
+      "applicability": {
+        "profiles": [
+          "full"
+        ],
+        "protocol": "Cleartext HTTP/1.1 loopback, literal same-authority destinations."
+      },
+      "open_obligations": {
+        "default_forwarding": "Cauce uses an explicit header forwarding list and bounded execution instead of unrestricted child propagation.",
+        "lifecycle": "Verify additional nested authorization, cancellation and interactions with concurrent mirrors and rewrite."
+      }
+    },
+    "oss/src/http/modules/ngx_http_addition_filter_module.c/ngx_http_addition_filter_module/add_before_body/1": {
+      "module": "ngx_http_addition_filter_module",
+      "fixture": "http-addition-before",
+      "scope_version": 2,
+      "context": [
+        "NGX_HTTP_MAIN_CONF",
+        "NGX_HTTP_SRV_CONF",
+        "NGX_HTTP_LOC_CONF"
+      ],
+      "arguments": "One local URI.",
+      "default": "No inclusion.",
+      "inheritance": "Cauce can merge before, after and media types independently with inherit: true, including a false target reset. The native replacement default remains supported.",
+      "implementation": [
+        "src/subrequest.rs",
+        "src/addition.rs",
+        "src/proxy.rs"
+      ],
+      "required": {
+        "valid_arguments": [
+          "html-default",
+          "explicit-type"
+        ],
+        "invalid_arguments": [
+          "reject-empty-argument"
+        ],
+        "defaults": [
+          "html-default",
+          "unselected-type"
+        ],
+        "contexts": [
+          "html-default"
+        ],
+        "inheritance": [
+          "explicit-type",
+          "inherit-targets-and-type",
+          "replace-only-media-types"
+        ],
+        "boundary": [
+          "head-without-fragment"
+        ],
+        "interactions": [
+          "protect-fragment",
+          "skip-error-response",
+          "clear-before-only",
+          "clear-after-only"
+        ],
+        "observable": [
+          "html-default",
+          "explicit-type"
+        ]
+      },
+      "excluded_comparisons": "Compare synthetic body ordering, status and length where specified. Generated error representations are excluded.",
+      "applicability": {
+        "profiles": [
+          "full"
+        ],
+        "protocol": "Uncompressed clear HTTP/1.1 synthetic content, without range, cache or compression."
+      },
+      "open_obligations": {
+        "configuration": "Verify declarations at HTTP and server scope, media wildcard and media-list grammar, and all reference URI argument behavior.",
+        "representation": "Native cache and compression composition passes a two-client isolation fixture. Reference ordering, remaining range and validator semantics, large or failed child transfers and trailer boundaries remain open."
+      }
+    },
+    "oss/src/http/modules/ngx_http_addition_filter_module.c/ngx_http_addition_filter_module/add_after_body/0": {
+      "module": "ngx_http_addition_filter_module",
+      "fixture": "http-addition-after",
+      "scope_version": 2,
+      "context": [
+        "NGX_HTTP_MAIN_CONF",
+        "NGX_HTTP_SRV_CONF",
+        "NGX_HTTP_LOC_CONF"
+      ],
+      "arguments": "One local URI.",
+      "default": "No inclusion.",
+      "inheritance": "Cauce can merge before, after and media types independently with inherit: true, including a false target reset. The native replacement default remains supported.",
+      "implementation": [
+        "src/subrequest.rs",
+        "src/addition.rs",
+        "src/proxy.rs"
+      ],
+      "required": {
+        "valid_arguments": [
+          "html-default",
+          "explicit-type"
+        ],
+        "invalid_arguments": [
+          "reject-empty-argument"
+        ],
+        "defaults": [
+          "html-default",
+          "unselected-type"
+        ],
+        "contexts": [
+          "html-default"
+        ],
+        "inheritance": [
+          "explicit-type",
+          "inherit-targets-and-type",
+          "replace-only-media-types"
+        ],
+        "boundary": [
+          "head-without-fragment"
+        ],
+        "interactions": [
+          "protect-fragment",
+          "skip-error-response",
+          "clear-before-only",
+          "clear-after-only"
+        ],
+        "observable": [
+          "html-default",
+          "explicit-type"
+        ]
+      },
+      "excluded_comparisons": "Compare synthetic body ordering, status and length where specified. Generated error representations are excluded.",
+      "applicability": {
+        "profiles": [
+          "full"
+        ],
+        "protocol": "Uncompressed clear HTTP/1.1 synthetic content, without range, cache or compression."
+      },
+      "open_obligations": {
+        "configuration": "Verify declarations at HTTP and server scope, media wildcard and media-list grammar, and all reference URI argument behavior.",
+        "representation": "Native cache and compression composition passes a two-client isolation fixture. Reference ordering, remaining range and validator semantics, large or failed child transfers and trailer boundaries remain open."
+      }
+    },
+    "oss/src/http/modules/ngx_http_addition_filter_module.c/ngx_http_addition_filter_module/addition_types/2": {
+      "module": "ngx_http_addition_filter_module",
+      "fixture": "http-addition-types",
+      "scope_version": 2,
+      "context": [
+        "NGX_HTTP_MAIN_CONF",
+        "NGX_HTTP_SRV_CONF",
+        "NGX_HTTP_LOC_CONF"
+      ],
+      "arguments": "One or more media types.",
+      "default": "text/html.",
+      "inheritance": "Cauce can merge before, after and media types independently with inherit: true, including a false target reset. The native replacement default remains supported.",
+      "implementation": [
+        "src/subrequest.rs",
+        "src/addition.rs",
+        "src/proxy.rs"
+      ],
+      "required": {
+        "valid_arguments": [
+          "html-default",
+          "explicit-type"
+        ],
+        "invalid_arguments": [
+          "reject-empty-argument"
+        ],
+        "defaults": [
+          "html-default",
+          "unselected-type"
+        ],
+        "contexts": [
+          "html-default"
+        ],
+        "inheritance": [
+          "explicit-type",
+          "inherit-targets-and-type",
+          "replace-only-media-types"
+        ],
+        "boundary": [
+          "head-without-fragment"
+        ],
+        "interactions": [
+          "protect-fragment",
+          "skip-error-response",
+          "clear-before-only",
+          "clear-after-only"
+        ],
+        "observable": [
+          "html-default",
+          "explicit-type"
+        ]
+      },
+      "excluded_comparisons": "Compare synthetic body ordering, status and length where specified. Generated error representations are excluded.",
+      "applicability": {
+        "profiles": [
+          "full"
+        ],
+        "protocol": "Uncompressed clear HTTP/1.1 synthetic content, without range, cache or compression."
+      },
+      "open_obligations": {
+        "configuration": "Verify declarations at HTTP and server scope, media wildcard and media-list grammar, and all reference URI argument behavior.",
+        "representation": "Native cache and compression composition passes a two-client isolation fixture. Reference ordering, remaining range and validator semantics, large or failed child transfers and trailer boundaries remain open."
+      }
+    },
+    "oss/src/http/modules/ngx_http_index_module.c/ngx_http_index_module/index/0": {
+      "module": "ngx_http_index_module",
+      "fixture": "http-index",
+      "scope_version": 2,
+      "context": [
+        "NGX_HTTP_MAIN_CONF",
+        "NGX_HTTP_SRV_CONF",
+        "NGX_HTTP_LOC_CONF"
+      ],
+      "arguments": "At least one filename, interpolated filename or absolute internal URI.",
+      "default": "index.html in reference deployments.",
+      "inheritance": "Replace the enclosing list on declaration.",
+      "implementation": [
+        "src/config_compiler.rs",
+        "src/static_files.rs",
+        "src/static_files/autoindex.rs"
+      ],
+      "required": {
+        "valid_arguments": [
+          "inherit-http-order",
+          "expand-relative",
+          "absolute-without-source-directory"
+        ],
+        "invalid_arguments": [
+          "invalid-arity"
+        ],
+        "defaults": [
+          "empty-directory"
+        ],
+        "contexts": [
+          "inherit-http-order"
+        ],
+        "inheritance": [
+          "inherit-http-order",
+          "replace-default"
+        ],
+        "boundary": [
+          "head"
+        ],
+        "interactions": [
+          "keep-post",
+          "reject-external-selected-location",
+          "confined-alias-reselection"
+        ],
+        "observable": [
+          "inherit-http-order",
+          "absolute-without-source-directory"
+        ]
+      },
+      "excluded_comparisons": "Generic core error representations and unspecified transport headers are excluded. Successful response bodies are compared byte-for-byte.",
+      "applicability": {
+        "profiles": [
+          "full"
+        ],
+        "scope": "HTTP/1.1 against a temporary directory containing ordinary files and no symbolic links."
+      },
+      "open_obligations": {
+        "defaults": "Prove implicit index.html against native and migration defaults.",
+        "composition": "Additional alias contexts, try_files, FastCGI destinations and nested dynamic paths need evidence.",
+        "filesystem": "Mandatory descriptor-relative symlink confinement and bounded candidate counts differ from the reference."
+      }
+    },
+    "oss/src/http/modules/ngx_http_random_index_module.c/ngx_http_random_index_module/random_index/0": {
+      "module": "ngx_http_random_index_module",
+      "fixture": "http-random-index",
+      "scope_version": 2,
+      "context": [
+        "NGX_HTTP_LOC_CONF"
+      ],
+      "arguments": "on or off.",
+      "default": "off.",
+      "inheritance": "Inherit the nearest location flag.",
+      "implementation": [
+        "src/config_compiler.rs",
+        "src/static_files.rs",
+        "src/static_files/autoindex.rs"
+      ],
+      "required": {
+        "valid_arguments": [
+          "pick-only-eligible",
+          "off-inherited-index"
+        ],
+        "invalid_arguments": [
+          "invalid-flag"
+        ],
+        "defaults": [
+          "off-inherited-index"
+        ],
+        "contexts": [
+          "pick-only-eligible",
+          "invalid-server-context"
+        ],
+        "inheritance": [
+          "pick-only-eligible",
+          "off-inherited-index"
+        ],
+        "boundary": [
+          "head"
+        ],
+        "interactions": [
+          "reject-external-selected-location"
+        ],
+        "observable": [
+          "pick-only-eligible"
+        ]
+      },
+      "excluded_comparisons": "Generic core error representations and unspecified transport headers are excluded. Successful response bodies are compared byte-for-byte.",
+      "applicability": {
+        "profiles": [
+          "full"
+        ],
+        "scope": "HTTP/1.1 against a temporary directory containing ordinary files and no symbolic links."
+      },
+      "open_obligations": {
+        "contexts": "Prove HTTP-context rejection and additional permitted method behavior.",
+        "selection": "Prove multiple eligible files and empty or unreadable directory handling. Cauce limits the listing size and denies symbolic links."
+      }
+    },
+    "oss/src/http/modules/ngx_http_autoindex_module.c/ngx_http_autoindex_module/autoindex/0": {
+      "module": "ngx_http_autoindex_module",
+      "fixture": "http-autoindex-enable",
+      "scope_version": 1,
+      "context": [
+        "NGX_HTTP_MAIN_CONF",
+        "NGX_HTTP_SRV_CONF",
+        "NGX_HTTP_LOC_CONF"
+      ],
+      "arguments": "on or off.",
+      "default": "off.",
+      "inheritance": "Each undeclared setting inherits independently from HTTP to server to location.",
+      "implementation": [
+        "src/config_compiler.rs",
+        "src/static_files.rs",
+        "src/static_files/autoindex.rs"
+      ],
+      "required": {
+        "valid_arguments": [
+          "ordered-metadata"
+        ],
+        "invalid_arguments": [
+          "invalid-enabled"
+        ],
+        "defaults": [
+          "explicit-disable"
+        ],
+        "contexts": [
+          "ordered-metadata"
+        ],
+        "inheritance": [
+          "ordered-metadata"
+        ],
+        "boundary": [
+          "head"
+        ],
+        "interactions": [
+          "explicit-disable"
+        ],
+        "observable": [
+          "ordered-metadata"
+        ]
+      },
+      "excluded_comparisons": "Generic core error representations and unspecified transport headers are excluded. Successful response bodies are compared byte-for-byte.",
+      "applicability": {
+        "profiles": [
+          "full"
+        ],
+        "scope": "HTTP/1.1 against a temporary directory containing ordinary files and no symbolic links."
+      },
+      "open_obligations": {
+        "filesystem": "Cauce bounds directory work and omits symbolic links and unsupported filenames. Prove configured bounds and behavior for rejected paths.",
+        "listing": "Verify implicit off, access and directory index ordering for this registration."
+      }
+    },
+    "oss/src/http/modules/ngx_http_autoindex_module.c/ngx_http_autoindex_module/autoindex_exact_size/1": {
+      "module": "ngx_http_autoindex_module",
+      "fixture": "http-autoindex-exact",
+      "scope_version": 1,
+      "context": [
+        "NGX_HTTP_MAIN_CONF",
+        "NGX_HTTP_SRV_CONF",
+        "NGX_HTTP_LOC_CONF"
+      ],
+      "arguments": "on or off.",
+      "default": "on.",
+      "inheritance": "Each undeclared setting inherits independently from HTTP to server to location.",
+      "implementation": [
+        "src/config_compiler.rs",
+        "src/static_files.rs",
+        "src/static_files/autoindex.rs"
+      ],
+      "required": {
+        "valid_arguments": [
+          "ordered-metadata"
+        ],
+        "invalid_arguments": [
+          "invalid-exact_size"
+        ],
+        "defaults": [
+          "explicit-disable"
+        ],
+        "contexts": [
+          "ordered-metadata"
+        ],
+        "inheritance": [
+          "ordered-metadata"
+        ],
+        "boundary": [
+          "head"
+        ],
+        "interactions": [
+          "explicit-disable"
+        ],
+        "observable": [
+          "ordered-metadata"
+        ]
+      },
+      "excluded_comparisons": "Generic core error representations and unspecified transport headers are excluded. Successful response bodies are compared byte-for-byte.",
+      "applicability": {
+        "profiles": [
+          "full"
+        ],
+        "scope": "HTTP/1.1 against a temporary directory containing ordinary files and no symbolic links."
+      },
+      "open_obligations": {
+        "filesystem": "Cauce bounds directory work and omits symbolic links and unsupported filenames. Prove configured bounds and behavior for rejected paths.",
+        "units": "Check the same controlled contract in rounded mode and for exact unit boundaries."
+      }
+    },
+    "oss/src/http/modules/ngx_http_autoindex_module.c/ngx_http_autoindex_module/autoindex_format/2": {
+      "module": "ngx_http_autoindex_module",
+      "fixture": "http-autoindex-jsonp",
+      "scope_version": 1,
+      "context": [
+        "NGX_HTTP_MAIN_CONF",
+        "NGX_HTTP_SRV_CONF",
+        "NGX_HTTP_LOC_CONF"
+      ],
+      "arguments": "html, xml, json or jsonp.",
+      "default": "html.",
+      "inheritance": "Each undeclared setting inherits independently from HTTP to server to location.",
+      "implementation": [
+        "src/config_compiler.rs",
+        "src/static_files.rs",
+        "src/static_files/autoindex.rs"
+      ],
+      "required": {
+        "valid_arguments": [
+          "ordered-metadata"
+        ],
+        "invalid_arguments": [
+          "invalid-format"
+        ],
+        "defaults": [
+          "explicit-disable"
+        ],
+        "contexts": [
+          "ordered-metadata"
+        ],
+        "inheritance": [
+          "ordered-metadata"
+        ],
+        "boundary": [
+          "head",
+          "invalid-callback"
+        ],
+        "interactions": [
+          "explicit-disable",
+          "empty-callback-becomes-json"
+        ],
+        "observable": [
+          "ordered-metadata"
+        ]
+      },
+      "excluded_comparisons": "Generic core error representations and unspecified transport headers are excluded. Successful response bodies are compared byte-for-byte.",
+      "applicability": {
+        "profiles": [
+          "full"
+        ],
+        "scope": "HTTP/1.1 against a temporary directory containing ordinary files and no symbolic links."
+      },
+      "open_obligations": {
+        "filesystem": "Cauce bounds directory work and omits symbolic links and unsupported filenames. Prove configured bounds and behavior for rejected paths.",
+        "formats": "Controlled HTML, XML and JSON matrix and unusual filenames are still required. Cauce validates JSONP callback identifier components more strictly."
+      }
+    },
+    "oss/src/http/modules/ngx_http_autoindex_module.c/ngx_http_autoindex_module/autoindex_localtime/3": {
+      "module": "ngx_http_autoindex_module",
+      "fixture": "http-autoindex-localtime",
+      "scope_version": 1,
+      "context": [
+        "NGX_HTTP_MAIN_CONF",
+        "NGX_HTTP_SRV_CONF",
+        "NGX_HTTP_LOC_CONF"
+      ],
+      "arguments": "on or off.",
+      "default": "off.",
+      "inheritance": "Each undeclared setting inherits independently from HTTP to server to location.",
+      "implementation": [
+        "src/config_compiler.rs",
+        "src/static_files.rs",
+        "src/static_files/autoindex.rs"
+      ],
+      "required": {
+        "valid_arguments": [
+          "ordered-metadata"
+        ],
+        "invalid_arguments": [
+          "invalid-localtime"
+        ],
+        "defaults": [
+          "explicit-disable"
+        ],
+        "contexts": [
+          "ordered-metadata"
+        ],
+        "inheritance": [
+          "ordered-metadata"
+        ],
+        "boundary": [
+          "head"
+        ],
+        "interactions": [
+          "explicit-disable"
+        ],
+        "observable": [
+          "ordered-metadata"
+        ]
+      },
+      "excluded_comparisons": "Generic core error representations and unspecified transport headers are excluded. Successful response bodies are compared byte-for-byte.",
+      "applicability": {
+        "profiles": [
+          "full"
+        ],
+        "scope": "HTTP/1.1 against a temporary directory containing ordinary files and no symbolic links."
+      },
+      "open_obligations": {
+        "filesystem": "Cauce bounds directory work and omits symbolic links and unsupported filenames. Prove configured bounds and behavior for rejected paths.",
+        "timestamps": "Verify UTC versus local rendering under independently controlled offsets and DST, plus the other formats' timestamp handling."
+      }
+    },
+    "oss/src/http/modules/ngx_http_auth_request_module.c/ngx_http_auth_request_module/auth_request_set/1": {
+      "module": "ngx_http_auth_request_module",
+      "fixture": "http-authorization-assignment",
+      "scope_version": 1,
+      "context": [
+        "NGX_HTTP_MAIN_CONF",
+        "NGX_HTTP_SRV_CONF",
+        "NGX_HTTP_LOC_CONF"
+      ],
+      "arguments": "Variable name and compiled assignment expression evaluated against the child result.",
+      "default": "Disabled.",
+      "inheritance": "Inherits the nearest enabled setting, including an explicit disable.",
+      "implementation": [
+        "src/subrequest.rs",
+        "src/authentication.rs",
+        "src/proxy.rs:dispatch"
+      ],
+      "required": {
+        "valid_arguments": [
+          "inherited-success-with-assignment",
+          "explicit-off"
+        ],
+        "invalid_arguments": [
+          "reject-empty-target"
+        ],
+        "defaults": [
+          "explicit-off"
+        ],
+        "contexts": [
+          "protected-auth-target"
+        ],
+        "inheritance": [
+          "inherited-success-with-assignment",
+          "explicit-off"
+        ],
+        "boundary": [
+          "challenge",
+          "denial",
+          "service-failure"
+        ],
+        "interactions": [
+          "inherited-success-with-assignment",
+          "protected-auth-target"
+        ],
+        "observable": [
+          "challenge",
+          "denial",
+          "service-failure"
+        ]
+      },
+      "excluded_comparisons": "Generated error representation and incidental transport headers are outside this fixture. Selected fields and synthetic successful bodies are compared.",
+      "applicability": {
+        "profiles": [
+          "full"
+        ],
+        "protocol": "Cleartext HTTP/1.1 loopback, literal same-authority destinations."
+      },
+      "open_obligations": {
+        "grammar": "Child headers and status are supported through bounded expressions. General request and map variables, repeated assignment semantics and exact inheritance remain open.",
+        "lifecycle": "Cauce reruns authorization on navigation and drops the prior result. NGINX keeps assigned values available across internal redirects.",
+        "privacy": "Cauce uses restricted header selectors and an explicit forwarding allowlist. Cauce child response filters can run where NGINX skips non-main header filters."
+      }
+    },
+    "oss/src/http/modules/ngx_http_access_module.c/ngx_http_access_module/allow/0": {
+      "module": "ngx_http_access_module",
+      "scope_version": 2,
+      "fixture": "http-access-order",
+      "context": [
+        "NGX_HTTP_MAIN_CONF",
+        "NGX_HTTP_SRV_CONF",
+        "NGX_HTTP_LOC_CONF",
+        "NGX_HTTP_LMT_CONF"
+      ],
+      "arguments": "One address, CIDR, all or unix:.",
+      "default": "No match unless a rule was inherited or declared.",
+      "inheritance": "Replace local address lists on declaration. limit_except selects its effective alternative list.",
+      "implementation": [
+        "src/access.rs",
+        "src/config_compiler.rs",
+        "src/proxy.rs",
+        "src/http_unix.rs",
+        "src/http_tcp.rs",
+        "src/identity.rs"
+      ],
+      "required": {
+        "valid_arguments": [
+          "first-allow",
+          "first-deny",
+          "v6-trusted",
+          "v6-reject"
+        ],
+        "invalid_arguments": [
+          "ordered-access-invalid-allow",
+          "ordered-access-invalid-cidr"
+        ],
+        "defaults": [
+          "method-get",
+          "unmatched-list-declines"
+        ],
+        "contexts": [
+          "method-post",
+          "method-delete",
+          "method-head",
+          "method-inherits-without-declaration",
+          "unix-http-context-inherited",
+          "unix-server-context-replaces"
+        ],
+        "inheritance": [
+          "inherited-denial",
+          "replaced-denial"
+        ],
+        "boundary": [
+          "unix-rule-inapplicable-to-ip",
+          "unix-first-deny",
+          "unix-first-allow",
+          "mapped-prefers-ipv4-rules",
+          "mapped-uses-ipv6-without-ipv4-rules",
+          "native-ipv6"
+        ],
+        "interactions": [
+          "legacy-composition-denied",
+          "legacy-composition-allowed"
+        ],
+        "observable": [
+          "first-allow",
+          "first-deny"
+        ],
+        "reload": [
+          "unix-server-context-replaces",
+          "unix-server-context-after-reload"
+        ]
+      },
+      "applicability": {
+        "profiles": [
+          "full"
+        ],
+        "scope": "HTTP/1.1 on dual-stack TCP and AF_UNIX, trusted resolved IPv6, method exceptions, and retained configuration reload."
+      },
+      "excluded_comparisons": "Generic denial bodies and incidental transport headers are outside this contract.",
+      "open_obligations": {
+        "inet_allowlists": "Native route IP allowlists are mandatory even when satisfy any or allow unix: grants access. Unix peers have no IP and cannot satisfy an IP allowlist.",
+        "auth_subrequest_context": "Cauce evaluates effective access rules on authorization children. NGINX core skips its access phase for subrequests.",
+        "nested_method_scope": "Native method access policies inherit with a route policy. The NGINX core selects limit_except configuration attached to the selected location."
+      }
+    },
+    "oss/src/http/modules/ngx_http_access_module.c/ngx_http_access_module/deny/1": {
+      "module": "ngx_http_access_module",
+      "scope_version": 2,
+      "fixture": "http-access-order",
+      "context": [
+        "NGX_HTTP_MAIN_CONF",
+        "NGX_HTTP_SRV_CONF",
+        "NGX_HTTP_LOC_CONF",
+        "NGX_HTTP_LMT_CONF"
+      ],
+      "arguments": "One address, CIDR, all or unix:.",
+      "default": "No match unless a rule was inherited or declared.",
+      "inheritance": "Replace local address lists on declaration. limit_except selects its effective alternative list.",
+      "implementation": [
+        "src/access.rs",
+        "src/config_compiler.rs",
+        "src/proxy.rs",
+        "src/http_unix.rs",
+        "src/http_tcp.rs",
+        "src/identity.rs"
+      ],
+      "required": {
+        "valid_arguments": [
+          "first-allow",
+          "first-deny",
+          "v6-trusted",
+          "v6-reject"
+        ],
+        "invalid_arguments": [
+          "ordered-access-invalid-allow",
+          "ordered-access-invalid-cidr"
+        ],
+        "defaults": [
+          "method-get",
+          "unmatched-list-declines"
+        ],
+        "contexts": [
+          "method-post",
+          "method-delete",
+          "method-head",
+          "method-inherits-without-declaration",
+          "unix-http-context-inherited",
+          "unix-server-context-replaces"
+        ],
+        "inheritance": [
+          "inherited-denial",
+          "replaced-denial"
+        ],
+        "boundary": [
+          "unix-rule-inapplicable-to-ip",
+          "unix-first-deny",
+          "unix-first-allow",
+          "mapped-prefers-ipv4-rules",
+          "mapped-uses-ipv6-without-ipv4-rules",
+          "native-ipv6"
+        ],
+        "interactions": [
+          "legacy-composition-denied",
+          "legacy-composition-allowed"
+        ],
+        "observable": [
+          "first-allow",
+          "first-deny"
+        ],
+        "reload": [
+          "unix-server-context-replaces",
+          "unix-server-context-after-reload"
+        ]
+      },
+      "applicability": {
+        "profiles": [
+          "full"
+        ],
+        "scope": "HTTP/1.1 on dual-stack TCP and AF_UNIX, trusted resolved IPv6, method exceptions, and retained configuration reload."
+      },
+      "excluded_comparisons": "Generic denial bodies and incidental transport headers are outside this contract.",
+      "open_obligations": {
+        "inet_allowlists": "Native route IP allowlists are mandatory even when satisfy any or allow unix: grants access. Unix peers have no IP and cannot satisfy an IP allowlist.",
+        "auth_subrequest_context": "Cauce evaluates effective access rules on authorization children. NGINX core skips its access phase for subrequests.",
+        "nested_method_scope": "Native method access policies inherit with a route policy. The NGINX core selects limit_except configuration attached to the selected location."
+      }
+    },
+    "oss/src/http/modules/ngx_http_headers_filter_module.c/ngx_http_headers_filter_module/add_header/0": {
+      "module": "ngx_http_headers_filter_module",
+      "fixture": "http-response-header",
+      "scope_version": 1,
+      "context": [
+        "NGX_HTTP_MAIN_CONF",
+        "NGX_HTTP_SRV_CONF",
+        "NGX_HTTP_LOC_CONF",
+        "NGX_HTTP_LIF_CONF"
+      ],
+      "arguments": "One field and value with optional always.",
+      "default": "No output edit. Inheritance mode defaults to on.",
+      "inheritance": "Effective fields merge through HTTP, server and location scopes.",
+      "implementation": [
+        "src/headers.rs",
+        "src/response_fields.rs",
+        "src/config_compiler.rs",
+        "src/proxy.rs"
+      ],
+      "required": {
+        "valid_arguments": [
+          "merge-dynamic-and-empty"
+        ],
+        "invalid_arguments": [
+          "reject-invalid-field"
+        ],
+        "defaults": [
+          "inherit-global"
+        ],
+        "contexts": [
+          "inherit-global"
+        ],
+        "inheritance": [
+          "inherit-global",
+          "merge-dynamic-and-empty",
+          "inherit-off"
+        ],
+        "boundary": [
+          "merge-dynamic-and-empty"
+        ],
+        "interactions": [
+          "always-on-error"
+        ],
+        "observable": [
+          "merge-dynamic-and-empty"
+        ]
+      },
+      "applicability": {
+        "profiles": [
+          "full"
+        ],
+        "scope": "Local HTTP keepalive responses on HTTP/1.1 or on HTTP/2 for selected trailer cases."
+      },
+      "excluded_comparisons": "Generic failure bodies and incidental headers are outside the contract.",
+      "open_obligations": {
+        "contexts": "Conditional configuration, the complete status matrix and behavior on early internal redirects and local failures need more evidence.",
+        "special_fields": "Restricted field ownership and exact repeated-field lifecycle are still open."
+      }
+    },
+    "oss/src/http/modules/ngx_http_headers_filter_module.c/ngx_http_headers_filter_module/add_trailer/2": {
+      "module": "ngx_http_headers_filter_module",
+      "fixture": "http-response-trailer",
+      "scope_version": 1,
+      "context": [
+        "NGX_HTTP_MAIN_CONF",
+        "NGX_HTTP_SRV_CONF",
+        "NGX_HTTP_LOC_CONF",
+        "NGX_HTTP_LIF_CONF"
+      ],
+      "arguments": "One field and value with optional always.",
+      "default": "No output edit. Inheritance mode defaults to on.",
+      "inheritance": "Effective fields merge through HTTP, server and location scopes.",
+      "implementation": [
+        "src/headers.rs",
+        "src/response_fields.rs",
+        "src/config_compiler.rs",
+        "src/proxy.rs"
+      ],
+      "required": {
+        "valid_arguments": [
+          "merge-dynamic-and-empty"
+        ],
+        "invalid_arguments": [
+          "reject-invalid-field"
+        ],
+        "defaults": [
+          "inherit-global"
+        ],
+        "contexts": [
+          "inherit-global"
+        ],
+        "inheritance": [
+          "inherit-global",
+          "merge-dynamic-and-empty",
+          "inherit-off"
+        ],
+        "boundary": [
+          "merge-dynamic-and-empty"
+        ],
+        "interactions": [
+          "always-on-error"
+        ],
+        "observable": [
+          "merge-dynamic-and-empty",
+          "http1-trailer-framing"
+        ]
+      },
+      "applicability": {
+        "profiles": [
+          "full"
+        ],
+        "scope": "Local HTTP keepalive responses on HTTP/1.1 or on HTTP/2 for selected trailer cases."
+      },
+      "excluded_comparisons": "Generic failure bodies and incidental headers are outside the contract.",
+      "open_obligations": {
+        "contexts": "Conditional configuration, the complete status matrix and behavior on early internal redirects and local failures need more evidence.",
+        "special_fields": "Restricted field ownership and exact repeated-field lifecycle are still open.",
+        "wire": "Independent HTTP/3 wire delivery passes. NGINX HTTP/3 differential and upstream trailer composition remain open. HTTP/1 requires the trailers token and configured trailers are limited to custom x- fields."
+      }
+    },
+    "oss/src/http/modules/ngx_http_headers_filter_module.c/ngx_http_headers_filter_module/add_trailer_inherit/3": {
+      "module": "ngx_http_headers_filter_module",
+      "fixture": "http-response-trailer",
+      "scope_version": 1,
+      "context": [
+        "NGX_HTTP_MAIN_CONF",
+        "NGX_HTTP_SRV_CONF",
+        "NGX_HTTP_LOC_CONF",
+        "NGX_HTTP_LIF_CONF"
+      ],
+      "arguments": "on, off or merge.",
+      "default": "No output edit. Inheritance mode defaults to on.",
+      "inheritance": "Effective fields merge through HTTP, server and location scopes.",
+      "implementation": [
+        "src/headers.rs",
+        "src/response_fields.rs",
+        "src/config_compiler.rs",
+        "src/proxy.rs"
+      ],
+      "required": {
+        "valid_arguments": [
+          "merge-dynamic-and-empty"
+        ],
+        "invalid_arguments": [
+          "reject-invalid-field"
+        ],
+        "defaults": [
+          "inherit-global"
+        ],
+        "contexts": [
+          "inherit-global"
+        ],
+        "inheritance": [
+          "inherit-global",
+          "merge-dynamic-and-empty",
+          "inherit-off"
+        ],
+        "boundary": [
+          "merge-dynamic-and-empty"
+        ],
+        "interactions": [
+          "always-on-error"
+        ],
+        "observable": [
+          "merge-dynamic-and-empty",
+          "http1-trailer-framing"
+        ]
+      },
+      "applicability": {
+        "profiles": [
+          "full"
+        ],
+        "scope": "Local HTTP keepalive responses on HTTP/1.1 or on HTTP/2 for selected trailer cases."
+      },
+      "excluded_comparisons": "Generic failure bodies and incidental headers are outside the contract.",
+      "open_obligations": {
+        "contexts": "Conditional configuration, the complete status matrix and behavior on early internal redirects and local failures need more evidence.",
+        "special_fields": "Restricted field ownership and exact repeated-field lifecycle are still open.",
+        "wire": "Independent HTTP/3 wire delivery passes. NGINX HTTP/3 differential and upstream trailer composition remain open. HTTP/1 requires the trailers token and configured trailers are limited to custom x- fields."
+      }
+    },
+    "oss/src/http/modules/ngx_http_headers_filter_module.c/ngx_http_headers_filter_module/expires/4": {
+      "module": "ngx_http_headers_filter_module",
+      "fixture": "http-response-expires",
+      "scope_version": 1,
+      "context": [
+        "NGX_HTTP_MAIN_CONF",
+        "NGX_HTTP_SRV_CONF",
+        "NGX_HTTP_LOC_CONF",
+        "NGX_HTTP_LIF_CONF"
+      ],
+      "arguments": "off, epoch, max, or a checked signed access or modification time offset.",
+      "default": "No output edit. Inheritance mode defaults to on.",
+      "inheritance": "Effective fields merge through HTTP, server and location scopes.",
+      "implementation": [
+        "src/headers.rs",
+        "src/response_fields.rs",
+        "src/config_compiler.rs",
+        "src/proxy.rs"
+      ],
+      "required": {
+        "valid_arguments": [
+          "inherit-epoch",
+          "replace-with-max"
+        ],
+        "invalid_arguments": [
+          "reject-expiry"
+        ],
+        "defaults": [
+          "turn-off"
+        ],
+        "contexts": [
+          "inherit-epoch"
+        ],
+        "inheritance": [
+          "inherit-epoch",
+          "replace-with-max"
+        ],
+        "boundary": [
+          "status-gate"
+        ],
+        "interactions": [
+          "status-gate"
+        ],
+        "observable": [
+          "inherit-epoch",
+          "replace-with-max"
+        ]
+      },
+      "applicability": {
+        "profiles": [
+          "full"
+        ],
+        "scope": "Local HTTP keepalive responses on HTTP/1.1 or on HTTP/2 for selected trailer cases."
+      },
+      "excluded_comparisons": "Generic failure bodies and incidental headers are outside the contract.",
+      "open_obligations": {
+        "grammar": "Dynamic values, daily local-time offsets, timezone boundaries and full reference duration grammar remain open.",
+        "safety": "Cauce preserves upstream private, no-store and no-cache controls. Reference expires can replace them."
+      }
+    },
+    "oss/src/http/modules/ngx_http_sub_filter_module.c/ngx_http_sub_filter_module/sub_filter/0": {
+      "module": "ngx_http_sub_filter_module",
+      "fixture": "http-streaming-substitution",
+      "scope_version": 1,
+      "context": [
+        "NGX_HTTP_MAIN_CONF",
+        "NGX_HTTP_SRV_CONF",
+        "NGX_HTTP_LOC_CONF"
+      ],
+      "arguments": "A case-insensitive match and replacement, with response expressions.",
+      "default": "A case-insensitive match and replacement, with response expressions.",
+      "inheritance": "Match lists replace on declaration. Flags and media types inherit independently.",
+      "implementation": [
+        "src/substitution.rs",
+        "src/representation.rs",
+        "src/config_compiler.rs",
+        "src/proxy.rs"
+      ],
+      "required": {
+        "valid_arguments": [
+          "dynamic-and-multiple"
+        ],
+        "invalid_arguments": [
+          "reject-empty-pattern"
+        ],
+        "defaults": [
+          "default-once"
+        ],
+        "contexts": [
+          "default-media-gate"
+        ],
+        "inheritance": [
+          "explicit-media-type"
+        ],
+        "boundary": [
+          "repeat-case-fold"
+        ],
+        "interactions": [
+          "preserve-weak-validator"
+        ],
+        "observable": [
+          "dynamic-and-multiple"
+        ]
+      },
+      "applicability": {
+        "profiles": [
+          "full"
+        ],
+        "scope": "HTTP/1.1 identity-coded origin response with four written chunk boundaries."
+      },
+      "excluded_comparisons": "Unrelated transport fields are outside the contract. Native cache control is stricter for transformed responses.",
+      "open_obligations": {
+        "safety": "Cauce limits matches, expansion, output size and encoded response handling; transformed output is private and no-store.",
+        "scope": "Complete overlapping-candidate, child response, range, conditional and encoded-origin differential coverage."
+      }
+    },
+    "oss/src/http/modules/ngx_http_sub_filter_module.c/ngx_http_sub_filter_module/sub_filter_last_modified/1": {
+      "module": "ngx_http_sub_filter_module",
+      "fixture": "http-streaming-substitution",
+      "scope_version": 1,
+      "context": [
+        "NGX_HTTP_MAIN_CONF",
+        "NGX_HTTP_SRV_CONF",
+        "NGX_HTTP_LOC_CONF"
+      ],
+      "arguments": "on or off. Preserving the timestamp weakens a strong ETag.",
+      "default": "Preserving the timestamp weakens a strong ETag.",
+      "inheritance": "Match lists replace on declaration. Flags and media types inherit independently.",
+      "implementation": [
+        "src/substitution.rs",
+        "src/representation.rs",
+        "src/config_compiler.rs",
+        "src/proxy.rs"
+      ],
+      "required": {
+        "valid_arguments": [
+          "dynamic-and-multiple"
+        ],
+        "invalid_arguments": [
+          "reject-empty-pattern"
+        ],
+        "defaults": [
+          "default-once"
+        ],
+        "contexts": [
+          "default-media-gate"
+        ],
+        "inheritance": [
+          "explicit-media-type"
+        ],
+        "boundary": [
+          "repeat-case-fold"
+        ],
+        "interactions": [
+          "preserve-weak-validator"
+        ],
+        "observable": [
+          "dynamic-and-multiple"
+        ]
+      },
+      "applicability": {
+        "profiles": [
+          "full"
+        ],
+        "scope": "HTTP/1.1 identity-coded origin response with four written chunk boundaries."
+      },
+      "excluded_comparisons": "Unrelated transport fields are outside the contract. Native cache control is stricter for transformed responses.",
+      "open_obligations": {
+        "safety": "Cauce limits matches, expansion, output size and encoded response handling; transformed output is private and no-store.",
+        "scope": "Complete overlapping-candidate, child response, range, conditional and encoded-origin differential coverage."
+      }
+    },
+    "oss/src/http/modules/ngx_http_sub_filter_module.c/ngx_http_sub_filter_module/sub_filter_once/2": {
+      "module": "ngx_http_sub_filter_module",
+      "fixture": "http-streaming-substitution",
+      "scope_version": 1,
+      "context": [
+        "NGX_HTTP_MAIN_CONF",
+        "NGX_HTTP_SRV_CONF",
+        "NGX_HTTP_LOC_CONF"
+      ],
+      "arguments": "on or off. Default on means each rule can match once.",
+      "default": "Default on means each rule can match once.",
+      "inheritance": "Match lists replace on declaration. Flags and media types inherit independently.",
+      "implementation": [
+        "src/substitution.rs",
+        "src/representation.rs",
+        "src/config_compiler.rs",
+        "src/proxy.rs"
+      ],
+      "required": {
+        "valid_arguments": [
+          "dynamic-and-multiple"
+        ],
+        "invalid_arguments": [
+          "reject-empty-pattern"
+        ],
+        "defaults": [
+          "default-once"
+        ],
+        "contexts": [
+          "default-media-gate"
+        ],
+        "inheritance": [
+          "explicit-media-type"
+        ],
+        "boundary": [
+          "repeat-case-fold"
+        ],
+        "interactions": [
+          "preserve-weak-validator"
+        ],
+        "observable": [
+          "dynamic-and-multiple"
+        ]
+      },
+      "applicability": {
+        "profiles": [
+          "full"
+        ],
+        "scope": "HTTP/1.1 identity-coded origin response with four written chunk boundaries."
+      },
+      "excluded_comparisons": "Unrelated transport fields are outside the contract. Native cache control is stricter for transformed responses.",
+      "open_obligations": {
+        "safety": "Cauce limits matches, expansion, output size and encoded response handling; transformed output is private and no-store.",
+        "scope": "Complete overlapping-candidate, child response, range, conditional and encoded-origin differential coverage."
+      }
+    },
+    "oss/src/http/modules/ngx_http_sub_filter_module.c/ngx_http_sub_filter_module/sub_filter_types/3": {
+      "module": "ngx_http_sub_filter_module",
+      "fixture": "http-streaming-substitution",
+      "scope_version": 1,
+      "context": [
+        "NGX_HTTP_MAIN_CONF",
+        "NGX_HTTP_SRV_CONF",
+        "NGX_HTTP_LOC_CONF"
+      ],
+      "arguments": "Media types or a wildcard. text/html is enabled by default.",
+      "default": "text/html is enabled by default.",
+      "inheritance": "Match lists replace on declaration. Flags and media types inherit independently.",
+      "implementation": [
+        "src/substitution.rs",
+        "src/representation.rs",
+        "src/config_compiler.rs",
+        "src/proxy.rs"
+      ],
+      "required": {
+        "valid_arguments": [
+          "dynamic-and-multiple"
+        ],
+        "invalid_arguments": [
+          "reject-empty-pattern"
+        ],
+        "defaults": [
+          "default-once"
+        ],
+        "contexts": [
+          "default-media-gate"
+        ],
+        "inheritance": [
+          "explicit-media-type"
+        ],
+        "boundary": [
+          "repeat-case-fold"
+        ],
+        "interactions": [
+          "preserve-weak-validator"
+        ],
+        "observable": [
+          "dynamic-and-multiple"
+        ]
+      },
+      "applicability": {
+        "profiles": [
+          "full"
+        ],
+        "scope": "HTTP/1.1 identity-coded origin response with four written chunk boundaries."
+      },
+      "excluded_comparisons": "Unrelated transport fields are outside the contract. Native cache control is stricter for transformed responses.",
+      "open_obligations": {
+        "safety": "Cauce limits matches, expansion, output size and encoded response handling; transformed output is private and no-store.",
+        "scope": "Complete overlapping-candidate, child response, range, conditional and encoded-origin differential coverage."
+      }
+    },
+    "oss/src/http/modules/ngx_http_ssi_filter_module.c/ngx_http_ssi_filter_module/ssi/0": {
+      "module": "ngx_http_ssi_filter_module",
+      "fixture": "http-bounded-ssi",
+      "scope_version": 1,
+      "context": [
+        "NGX_HTTP_MAIN_CONF",
+        "NGX_HTTP_SRV_CONF",
+        "NGX_HTTP_LOC_CONF",
+        "NGX_HTTP_LIF_CONF"
+      ],
+      "arguments": "Bounded SSI filter flag, media type list or value limit.",
+      "default": "SSI is off. The default eligible media type is text/html, value limit 255 bytes, and error output enabled.",
+      "inheritance": "Each undeclared SSI field inherits independently.",
+      "implementation": [
+        "src/ssi.rs",
+        "src/config_compiler.rs",
+        "src/proxy.rs"
+      ],
+      "required": {
+        "valid_arguments": [
+          "split-commands-and-virtual"
+        ],
+        "invalid_arguments": [
+          "invalid-ssi-flag"
+        ],
+        "defaults": [
+          "default-error",
+          "default-type-selection"
+        ],
+        "contexts": [
+          "split-commands-and-virtual"
+        ],
+        "inheritance": [
+          "explicit-disable",
+          "explicit-type-selection"
+        ],
+        "boundary": [
+          "bounded-value"
+        ],
+        "interactions": [
+          "private-fragment",
+          "retain-weak-validator",
+          "silence-error"
+        ],
+        "observable": [
+          "split-commands-and-virtual"
+        ]
+      },
+      "applicability": {
+        "profiles": [
+          "full"
+        ],
+        "scope": "HTTP/1.1 fragments from explicitly admitted local virtual destinations; set and escaped echo."
+      },
+      "excluded_comparisons": "Native no-store policy and unrelated transport headers are outside the comparison.",
+      "open_obligations": {
+        "commands": "Conditionals, blocks, nested includes, general variable expansion and file includes remain open.",
+        "security": "Cauce requires exact approved virtual targets, does not forward parent credentials, and bounds commands, parser and child work.",
+        "grammar": "Additional SSI directives and the whole reference configuration grammar remain open."
+      }
+    },
+    "oss/src/http/modules/ngx_http_ssi_filter_module.c/ngx_http_ssi_filter_module/ssi_silent_errors/4": {
+      "module": "ngx_http_ssi_filter_module",
+      "fixture": "http-bounded-ssi",
+      "scope_version": 1,
+      "context": [
+        "NGX_HTTP_MAIN_CONF",
+        "NGX_HTTP_SRV_CONF",
+        "NGX_HTTP_LOC_CONF"
+      ],
+      "arguments": "Bounded SSI filter flag, media type list or value limit.",
+      "default": "SSI is off. The default eligible media type is text/html, value limit 255 bytes, and error output enabled.",
+      "inheritance": "Each undeclared SSI field inherits independently.",
+      "implementation": [
+        "src/ssi.rs",
+        "src/config_compiler.rs",
+        "src/proxy.rs"
+      ],
+      "required": {
+        "valid_arguments": [
+          "split-commands-and-virtual"
+        ],
+        "invalid_arguments": [
+          "invalid-ssi-flag"
+        ],
+        "defaults": [
+          "default-error",
+          "default-type-selection"
+        ],
+        "contexts": [
+          "split-commands-and-virtual"
+        ],
+        "inheritance": [
+          "explicit-disable",
+          "explicit-type-selection"
+        ],
+        "boundary": [
+          "bounded-value"
+        ],
+        "interactions": [
+          "private-fragment",
+          "retain-weak-validator",
+          "silence-error"
+        ],
+        "observable": [
+          "split-commands-and-virtual"
+        ]
+      },
+      "applicability": {
+        "profiles": [
+          "full"
+        ],
+        "scope": "HTTP/1.1 fragments from explicitly admitted local virtual destinations; set and escaped echo."
+      },
+      "excluded_comparisons": "Native no-store policy and unrelated transport headers are outside the comparison.",
+      "open_obligations": {
+        "commands": "Conditionals, blocks, nested includes, general variable expansion and file includes remain open.",
+        "security": "Cauce requires exact approved virtual targets, does not forward parent credentials, and bounds commands, parser and child work.",
+        "grammar": "Additional SSI directives and the whole reference configuration grammar remain open."
+      }
+    },
+    "oss/src/http/modules/ngx_http_ssi_filter_module.c/ngx_http_ssi_filter_module/ssi_last_modified/2": {
+      "module": "ngx_http_ssi_filter_module",
+      "fixture": "http-bounded-ssi",
+      "scope_version": 1,
+      "context": [
+        "NGX_HTTP_MAIN_CONF",
+        "NGX_HTTP_SRV_CONF",
+        "NGX_HTTP_LOC_CONF"
+      ],
+      "arguments": "Bounded SSI filter flag, media type list or value limit.",
+      "default": "SSI is off. The default eligible media type is text/html, value limit 255 bytes, and error output enabled.",
+      "inheritance": "Each undeclared SSI field inherits independently.",
+      "implementation": [
+        "src/ssi.rs",
+        "src/config_compiler.rs",
+        "src/proxy.rs"
+      ],
+      "required": {
+        "valid_arguments": [
+          "split-commands-and-virtual"
+        ],
+        "invalid_arguments": [
+          "invalid-ssi-flag"
+        ],
+        "defaults": [
+          "default-error",
+          "default-type-selection"
+        ],
+        "contexts": [
+          "split-commands-and-virtual"
+        ],
+        "inheritance": [
+          "explicit-disable",
+          "explicit-type-selection"
+        ],
+        "boundary": [
+          "bounded-value"
+        ],
+        "interactions": [
+          "private-fragment",
+          "retain-weak-validator",
+          "silence-error"
+        ],
+        "observable": [
+          "split-commands-and-virtual"
+        ]
+      },
+      "applicability": {
+        "profiles": [
+          "full"
+        ],
+        "scope": "HTTP/1.1 fragments from explicitly admitted local virtual destinations; set and escaped echo."
+      },
+      "excluded_comparisons": "Native no-store policy and unrelated transport headers are outside the comparison.",
+      "open_obligations": {
+        "commands": "Conditionals, blocks, nested includes, general variable expansion and file includes remain open.",
+        "security": "Cauce requires exact approved virtual targets, does not forward parent credentials, and bounds commands, parser and child work.",
+        "grammar": "Additional SSI directives and the whole reference configuration grammar remain open."
+      }
+    },
+    "oss/src/http/modules/ngx_http_ssi_filter_module.c/ngx_http_ssi_filter_module/ssi_types/5": {
+      "module": "ngx_http_ssi_filter_module",
+      "fixture": "http-bounded-ssi",
+      "scope_version": 1,
+      "context": [
+        "NGX_HTTP_MAIN_CONF",
+        "NGX_HTTP_SRV_CONF",
+        "NGX_HTTP_LOC_CONF"
+      ],
+      "arguments": "Bounded SSI filter flag, media type list or value limit.",
+      "default": "SSI is off. The default eligible media type is text/html, value limit 255 bytes, and error output enabled.",
+      "inheritance": "Each undeclared SSI field inherits independently.",
+      "implementation": [
+        "src/ssi.rs",
+        "src/config_compiler.rs",
+        "src/proxy.rs"
+      ],
+      "required": {
+        "valid_arguments": [
+          "split-commands-and-virtual"
+        ],
+        "invalid_arguments": [
+          "invalid-ssi-flag"
+        ],
+        "defaults": [
+          "default-error",
+          "default-type-selection"
+        ],
+        "contexts": [
+          "split-commands-and-virtual"
+        ],
+        "inheritance": [
+          "explicit-disable",
+          "explicit-type-selection"
+        ],
+        "boundary": [
+          "bounded-value"
+        ],
+        "interactions": [
+          "private-fragment",
+          "retain-weak-validator",
+          "silence-error"
+        ],
+        "observable": [
+          "split-commands-and-virtual"
+        ]
+      },
+      "applicability": {
+        "profiles": [
+          "full"
+        ],
+        "scope": "HTTP/1.1 fragments from explicitly admitted local virtual destinations; set and escaped echo."
+      },
+      "excluded_comparisons": "Native no-store policy and unrelated transport headers are outside the comparison.",
+      "open_obligations": {
+        "commands": "Conditionals, blocks, nested includes, general variable expansion and file includes remain open.",
+        "security": "Cauce requires exact approved virtual targets, does not forward parent credentials, and bounds commands, parser and child work.",
+        "grammar": "Additional SSI directives and the whole reference configuration grammar remain open."
+      }
+    },
+    "oss/src/http/modules/ngx_http_ssi_filter_module.c/ngx_http_ssi_filter_module/ssi_value_length/6": {
+      "module": "ngx_http_ssi_filter_module",
+      "fixture": "http-bounded-ssi",
+      "scope_version": 1,
+      "context": [
+        "NGX_HTTP_MAIN_CONF",
+        "NGX_HTTP_SRV_CONF",
+        "NGX_HTTP_LOC_CONF"
+      ],
+      "arguments": "Bounded SSI filter flag, media type list or value limit.",
+      "default": "SSI is off. The default eligible media type is text/html, value limit 255 bytes, and error output enabled.",
+      "inheritance": "Each undeclared SSI field inherits independently.",
+      "implementation": [
+        "src/ssi.rs",
+        "src/config_compiler.rs",
+        "src/proxy.rs"
+      ],
+      "required": {
+        "valid_arguments": [
+          "split-commands-and-virtual"
+        ],
+        "invalid_arguments": [
+          "invalid-ssi-flag"
+        ],
+        "defaults": [
+          "default-error",
+          "default-type-selection"
+        ],
+        "contexts": [
+          "split-commands-and-virtual"
+        ],
+        "inheritance": [
+          "explicit-disable",
+          "explicit-type-selection"
+        ],
+        "boundary": [
+          "bounded-value"
+        ],
+        "interactions": [
+          "private-fragment",
+          "retain-weak-validator",
+          "silence-error"
+        ],
+        "observable": [
+          "split-commands-and-virtual"
+        ]
+      },
+      "applicability": {
+        "profiles": [
+          "full"
+        ],
+        "scope": "HTTP/1.1 fragments from explicitly admitted local virtual destinations; set and escaped echo."
+      },
+      "excluded_comparisons": "Native no-store policy and unrelated transport headers are outside the comparison.",
+      "open_obligations": {
+        "commands": "Conditionals, blocks, nested includes, general variable expansion and file includes remain open.",
+        "security": "Cauce requires exact approved virtual targets, does not forward parent credentials, and bounds commands, parser and child work.",
+        "grammar": "Additional SSI directives and the whole reference configuration grammar remain open."
+      }
+    },
+    "oss/src/http/modules/ngx_http_proxy_module.c/ngx_http_proxy_module/proxy_hide_header/27": {
+      "module": "ngx_http_proxy_module",
+      "fixture": "http-proxy-response-visibility",
+      "scope_version": 2,
+      "context": [
+        "NGX_HTTP_MAIN_CONF",
+        "NGX_HTTP_SRV_CONF",
+        "NGX_HTTP_LOC_CONF"
+      ],
+      "arguments": "One field name per declaration. Names are compared case-insensitively.",
+      "default": "Module-specific origin hide set and no explicit pass exceptions.",
+      "inheritance": "Each list independently inherits until declared. The effective pass list removes matching fields from the union of built-in and explicitly hidden fields.",
+      "implementation": [
+        "src/headers.rs:UpstreamVisibility",
+        "src/config_compiler.rs:resolve_location",
+        "src/proxy.rs:dispatch",
+        "src/body.rs:GuardBody"
+      ],
+      "required": {
+        "valid_arguments": [
+          "replace-hide-independently"
+        ],
+        "invalid_arguments": [
+          "reject-hide-arity",
+          "reject-pass-arity"
+        ],
+        "defaults": [
+          "http-hide-server-pass"
+        ],
+        "contexts": [
+          "http-hide-server-pass",
+          "inherit-both-in-parent"
+        ],
+        "inheritance": [
+          "inherit-both-in-parent",
+          "replace-hide-independently"
+        ],
+        "boundary": [
+          "replace-pass-and-restore-duplicates"
+        ],
+        "interactions": [
+          "replace-hide-independently",
+          "replace-pass-and-restore-duplicates",
+          "authorization-origin-view-independent-of-visibility",
+          "cached-origin-fill",
+          "cached-origin-hit",
+          "intercept-discards-origin-fields",
+          "http1-trailer-hide",
+          "http1-trailer-pass"
+        ],
+        "observable": [
+          "replace-hide-independently"
+        ],
+        "reload": [
+          "before-visibility-reload",
+          "visibility-reload-passes-repeated-fields"
+        ]
+      },
+      "applicability": {
+        "profiles": [
+          "core",
+          "web",
+          "network",
+          "edge",
+          "application",
+          "full"
+        ],
+        "scope": "proxy origin response heads, ordinary named fields, and HTTP, server and nested location inheritance with pinned header defaults enabled. Origin and sent authorization fields, proven cache hits, revalidation and retained reload. A separate comparison repeats the matrix over verified origin TLS."
+      },
+      "excluded_comparisons": "Generic generated and transport headers are excluded. The matrix compares exact selected field absence, values, multiplicity, order, status and response body.",
+      "open_obligations": {
+        "protected_fields": "Pass exceptions cannot reveal trusted X-Accel controls or override protocol-owned header handling. Header policy size and field grammar are bounded.",
+        "lifecycle": "Informational response visibility and additional error/filter interactions remain open. Proxy 404 interception is verified.",
+        "reference_defaults": "Compare all stock defaults including gateway-generated Date and Server and CGI Status handling independently of the origin header policy."
+      }
+    },
+    "oss/src/http/modules/ngx_http_proxy_module.c/ngx_http_proxy_module/proxy_pass_header/40": {
+      "module": "ngx_http_proxy_module",
+      "fixture": "http-proxy-response-visibility",
+      "scope_version": 2,
+      "context": [
+        "NGX_HTTP_MAIN_CONF",
+        "NGX_HTTP_SRV_CONF",
+        "NGX_HTTP_LOC_CONF"
+      ],
+      "arguments": "One field name per declaration. Names are compared case-insensitively.",
+      "default": "Module-specific origin hide set and no explicit pass exceptions.",
+      "inheritance": "Each list independently inherits until declared. The effective pass list removes matching fields from the union of built-in and explicitly hidden fields.",
+      "implementation": [
+        "src/headers.rs:UpstreamVisibility",
+        "src/config_compiler.rs:resolve_location",
+        "src/proxy.rs:dispatch",
+        "src/body.rs:GuardBody"
+      ],
+      "required": {
+        "valid_arguments": [
+          "replace-pass-and-restore-duplicates"
+        ],
+        "invalid_arguments": [
+          "reject-hide-arity",
+          "reject-pass-arity"
+        ],
+        "defaults": [
+          "http-hide-server-pass"
+        ],
+        "contexts": [
+          "http-hide-server-pass",
+          "inherit-both-in-parent"
+        ],
+        "inheritance": [
+          "inherit-both-in-parent",
+          "replace-pass-and-restore-duplicates"
+        ],
+        "boundary": [
+          "replace-pass-and-restore-duplicates"
+        ],
+        "interactions": [
+          "replace-hide-independently",
+          "replace-pass-and-restore-duplicates",
+          "authorization-origin-view-independent-of-visibility",
+          "cached-origin-fill",
+          "cached-origin-hit",
+          "intercept-discards-origin-fields",
+          "http1-trailer-hide",
+          "http1-trailer-pass"
+        ],
+        "observable": [
+          "replace-pass-and-restore-duplicates"
+        ],
+        "reload": [
+          "before-visibility-reload",
+          "visibility-reload-passes-repeated-fields"
+        ]
+      },
+      "applicability": {
+        "profiles": [
+          "core",
+          "web",
+          "network",
+          "edge",
+          "application",
+          "full"
+        ],
+        "scope": "proxy origin response heads, ordinary named fields, and HTTP, server and nested location inheritance with pinned header defaults enabled. Origin and sent authorization fields, proven cache hits, revalidation and retained reload. A separate comparison repeats the matrix over verified origin TLS."
+      },
+      "excluded_comparisons": "Generic generated and transport headers are excluded. The matrix compares exact selected field absence, values, multiplicity, order, status and response body.",
+      "open_obligations": {
+        "protected_fields": "Pass exceptions cannot reveal trusted X-Accel controls or override protocol-owned header handling. Header policy size and field grammar are bounded.",
+        "lifecycle": "Informational response visibility and additional error/filter interactions remain open. Proxy 404 interception is verified.",
+        "reference_defaults": "Compare all stock defaults including gateway-generated Date and Server and CGI Status handling independently of the origin header policy."
+      }
+    },
+    "oss/src/http/modules/ngx_http_grpc_module.c/ngx_http_grpc_module/grpc_hide_header/3": {
+      "module": "ngx_http_grpc_module",
+      "fixture": "http-grpc-response-visibility",
+      "scope_version": 2,
+      "context": [
+        "NGX_HTTP_MAIN_CONF",
+        "NGX_HTTP_SRV_CONF",
+        "NGX_HTTP_LOC_CONF"
+      ],
+      "arguments": "One field name per declaration. Names are compared case-insensitively.",
+      "default": "Module-specific origin hide set and no explicit pass exceptions.",
+      "inheritance": "Each list independently inherits until declared. The effective pass list removes matching fields from the union of built-in and explicitly hidden fields.",
+      "implementation": [
+        "src/headers.rs:UpstreamVisibility",
+        "src/config_compiler.rs:resolve_location",
+        "src/proxy.rs:dispatch",
+        "src/body.rs:GuardBody"
+      ],
+      "required": {
+        "valid_arguments": [
+          "replace-hide-independently"
+        ],
+        "invalid_arguments": [
+          "reject-hide-arity",
+          "reject-pass-arity"
+        ],
+        "defaults": [
+          "http-hide-server-pass"
+        ],
+        "contexts": [
+          "http-hide-server-pass",
+          "inherit-both-in-parent"
+        ],
+        "inheritance": [
+          "inherit-both-in-parent",
+          "replace-hide-independently"
+        ],
+        "boundary": [
+          "replace-pass-and-restore-duplicates"
+        ],
+        "interactions": [
+          "replace-hide-independently",
+          "replace-pass-and-restore-duplicates"
+        ],
+        "observable": [
+          "replace-hide-independently"
+        ],
+        "reload": [
+          "before-visibility-reload",
+          "visibility-reload-passes-repeated-fields"
+        ]
+      },
+      "applicability": {
+        "profiles": [
+          "core",
+          "web",
+          "network",
+          "edge",
+          "application",
+          "full"
+        ],
+        "scope": "grpc origin response heads, ordinary named fields, and HTTP, server and nested location inheritance with pinned header defaults enabled. Forwarded trailers preserve grpc-status and apply visibility to repeated user fields. A separate comparison repeats the matrix over verified origin TLS."
+      },
+      "excluded_comparisons": "Generic generated and transport headers are excluded. The matrix compares exact selected field absence, values, multiplicity, order, status and response body.",
+      "open_obligations": {
+        "protected_fields": "Pass exceptions cannot reveal trusted X-Accel controls or override protocol-owned header handling. Header policy size and field grammar are bounded.",
+        "lifecycle": "Informational response visibility and additional error/filter interactions remain open. Adapter-specific error interception remains open.",
+        "reference_defaults": "Compare all stock defaults including gateway-generated Date and Server and CGI Status handling independently of the origin header policy."
+      }
+    },
+    "oss/src/http/modules/ngx_http_grpc_module.c/ngx_http_grpc_module/grpc_pass_header/10": {
+      "module": "ngx_http_grpc_module",
+      "fixture": "http-grpc-response-visibility",
+      "scope_version": 2,
+      "context": [
+        "NGX_HTTP_MAIN_CONF",
+        "NGX_HTTP_SRV_CONF",
+        "NGX_HTTP_LOC_CONF"
+      ],
+      "arguments": "One field name per declaration. Names are compared case-insensitively.",
+      "default": "Module-specific origin hide set and no explicit pass exceptions.",
+      "inheritance": "Each list independently inherits until declared. The effective pass list removes matching fields from the union of built-in and explicitly hidden fields.",
+      "implementation": [
+        "src/headers.rs:UpstreamVisibility",
+        "src/config_compiler.rs:resolve_location",
+        "src/proxy.rs:dispatch",
+        "src/body.rs:GuardBody"
+      ],
+      "required": {
+        "valid_arguments": [
+          "replace-pass-and-restore-duplicates"
+        ],
+        "invalid_arguments": [
+          "reject-hide-arity",
+          "reject-pass-arity"
+        ],
+        "defaults": [
+          "http-hide-server-pass"
+        ],
+        "contexts": [
+          "http-hide-server-pass",
+          "inherit-both-in-parent"
+        ],
+        "inheritance": [
+          "inherit-both-in-parent",
+          "replace-pass-and-restore-duplicates"
+        ],
+        "boundary": [
+          "replace-pass-and-restore-duplicates"
+        ],
+        "interactions": [
+          "replace-hide-independently",
+          "replace-pass-and-restore-duplicates"
+        ],
+        "observable": [
+          "replace-pass-and-restore-duplicates"
+        ],
+        "reload": [
+          "before-visibility-reload",
+          "visibility-reload-passes-repeated-fields"
+        ]
+      },
+      "applicability": {
+        "profiles": [
+          "core",
+          "web",
+          "network",
+          "edge",
+          "application",
+          "full"
+        ],
+        "scope": "grpc origin response heads, ordinary named fields, and HTTP, server and nested location inheritance with pinned header defaults enabled. Forwarded trailers preserve grpc-status and apply visibility to repeated user fields. A separate comparison repeats the matrix over verified origin TLS."
+      },
+      "excluded_comparisons": "Generic generated and transport headers are excluded. The matrix compares exact selected field absence, values, multiplicity, order, status and response body.",
+      "open_obligations": {
+        "protected_fields": "Pass exceptions cannot reveal trusted X-Accel controls or override protocol-owned header handling. Header policy size and field grammar are bounded.",
+        "lifecycle": "Informational response visibility and additional error/filter interactions remain open. Adapter-specific error interception remains open.",
+        "reference_defaults": "Compare all stock defaults including gateway-generated Date and Server and CGI Status handling independently of the origin header policy."
+      }
+    },
+    "oss/src/http/modules/ngx_http_fastcgi_module.c/ngx_http_fastcgi_module/fastcgi_hide_header/22": {
+      "module": "ngx_http_fastcgi_module",
+      "fixture": "http-fastcgi-response-visibility",
+      "scope_version": 2,
+      "context": [
+        "NGX_HTTP_MAIN_CONF",
+        "NGX_HTTP_SRV_CONF",
+        "NGX_HTTP_LOC_CONF"
+      ],
+      "arguments": "One field name per declaration. Names are compared case-insensitively.",
+      "default": "Module-specific origin hide set and no explicit pass exceptions.",
+      "inheritance": "Each list independently inherits until declared. The effective pass list removes matching fields from the union of built-in and explicitly hidden fields.",
+      "implementation": [
+        "src/headers.rs:UpstreamVisibility",
+        "src/config_compiler.rs:resolve_location",
+        "src/proxy.rs:dispatch",
+        "src/body.rs:GuardBody"
+      ],
+      "required": {
+        "valid_arguments": [
+          "replace-hide-independently"
+        ],
+        "invalid_arguments": [
+          "reject-hide-arity",
+          "reject-pass-arity"
+        ],
+        "defaults": [
+          "http-hide-server-pass"
+        ],
+        "contexts": [
+          "http-hide-server-pass",
+          "inherit-both-in-parent"
+        ],
+        "inheritance": [
+          "inherit-both-in-parent",
+          "replace-hide-independently"
+        ],
+        "boundary": [
+          "replace-pass-and-restore-duplicates"
+        ],
+        "interactions": [
+          "replace-hide-independently",
+          "replace-pass-and-restore-duplicates",
+          "authorization-origin-view-independent-of-visibility",
+          "cached-origin-fill",
+          "cached-origin-hit"
+        ],
+        "observable": [
+          "replace-hide-independently"
+        ],
+        "reload": [
+          "before-visibility-reload",
+          "visibility-reload-passes-repeated-fields"
+        ]
+      },
+      "applicability": {
+        "profiles": [
+          "application",
+          "full"
+        ],
+        "scope": "fastcgi origin response heads, ordinary named fields, and HTTP, server and nested location inheritance with pinned header defaults enabled. Origin and sent authorization fields, proven cache hits, revalidation and retained reload."
+      },
+      "excluded_comparisons": "Generic generated and transport headers are excluded. The matrix compares exact selected field absence, values, multiplicity, order, status and response body.",
+      "open_obligations": {
+        "protected_fields": "Pass exceptions cannot reveal trusted X-Accel controls or override protocol-owned header handling. Header policy size and field grammar are bounded.",
+        "lifecycle": "Informational response visibility and additional error/filter interactions remain open. Adapter-specific error interception remains open.",
+        "reference_defaults": "Compare all stock defaults including gateway-generated Date and Server and CGI Status handling independently of the origin header policy."
+      }
+    },
+    "oss/src/http/modules/ngx_http_fastcgi_module.c/ngx_http_fastcgi_module/fastcgi_pass_header/36": {
+      "module": "ngx_http_fastcgi_module",
+      "fixture": "http-fastcgi-response-visibility",
+      "scope_version": 2,
+      "context": [
+        "NGX_HTTP_MAIN_CONF",
+        "NGX_HTTP_SRV_CONF",
+        "NGX_HTTP_LOC_CONF"
+      ],
+      "arguments": "One field name per declaration. Names are compared case-insensitively.",
+      "default": "Module-specific origin hide set and no explicit pass exceptions.",
+      "inheritance": "Each list independently inherits until declared. The effective pass list removes matching fields from the union of built-in and explicitly hidden fields.",
+      "implementation": [
+        "src/headers.rs:UpstreamVisibility",
+        "src/config_compiler.rs:resolve_location",
+        "src/proxy.rs:dispatch",
+        "src/body.rs:GuardBody"
+      ],
+      "required": {
+        "valid_arguments": [
+          "replace-pass-and-restore-duplicates"
+        ],
+        "invalid_arguments": [
+          "reject-hide-arity",
+          "reject-pass-arity"
+        ],
+        "defaults": [
+          "http-hide-server-pass"
+        ],
+        "contexts": [
+          "http-hide-server-pass",
+          "inherit-both-in-parent"
+        ],
+        "inheritance": [
+          "inherit-both-in-parent",
+          "replace-pass-and-restore-duplicates"
+        ],
+        "boundary": [
+          "replace-pass-and-restore-duplicates"
+        ],
+        "interactions": [
+          "replace-hide-independently",
+          "replace-pass-and-restore-duplicates",
+          "authorization-origin-view-independent-of-visibility",
+          "cached-origin-fill",
+          "cached-origin-hit"
+        ],
+        "observable": [
+          "replace-pass-and-restore-duplicates"
+        ],
+        "reload": [
+          "before-visibility-reload",
+          "visibility-reload-passes-repeated-fields"
+        ]
+      },
+      "applicability": {
+        "profiles": [
+          "application",
+          "full"
+        ],
+        "scope": "fastcgi origin response heads, ordinary named fields, and HTTP, server and nested location inheritance with pinned header defaults enabled. Origin and sent authorization fields, proven cache hits, revalidation and retained reload."
+      },
+      "excluded_comparisons": "Generic generated and transport headers are excluded. The matrix compares exact selected field absence, values, multiplicity, order, status and response body.",
+      "open_obligations": {
+        "protected_fields": "Pass exceptions cannot reveal trusted X-Accel controls or override protocol-owned header handling. Header policy size and field grammar are bounded.",
+        "lifecycle": "Informational response visibility and additional error/filter interactions remain open. Adapter-specific error interception remains open.",
+        "reference_defaults": "Compare all stock defaults including gateway-generated Date and Server and CGI Status handling independently of the origin header policy."
+      }
+    },
+    "oss/src/http/modules/ngx_http_uwsgi_module.c/ngx_http_uwsgi_module/uwsgi_hide_header/21": {
+      "module": "ngx_http_uwsgi_module",
+      "fixture": "http-uwsgi-response-visibility",
+      "scope_version": 2,
+      "context": [
+        "NGX_HTTP_MAIN_CONF",
+        "NGX_HTTP_SRV_CONF",
+        "NGX_HTTP_LOC_CONF"
+      ],
+      "arguments": "One field name per declaration. Names are compared case-insensitively.",
+      "default": "Module-specific origin hide set and no explicit pass exceptions.",
+      "inheritance": "Each list independently inherits until declared. The effective pass list removes matching fields from the union of built-in and explicitly hidden fields.",
+      "implementation": [
+        "src/headers.rs:UpstreamVisibility",
+        "src/config_compiler.rs:resolve_location",
+        "src/proxy.rs:dispatch",
+        "src/body.rs:GuardBody"
+      ],
+      "required": {
+        "valid_arguments": [
+          "replace-hide-independently"
+        ],
+        "invalid_arguments": [
+          "reject-hide-arity",
+          "reject-pass-arity"
+        ],
+        "defaults": [
+          "http-hide-server-pass"
+        ],
+        "contexts": [
+          "http-hide-server-pass",
+          "inherit-both-in-parent"
+        ],
+        "inheritance": [
+          "inherit-both-in-parent",
+          "replace-hide-independently"
+        ],
+        "boundary": [
+          "replace-pass-and-restore-duplicates"
+        ],
+        "interactions": [
+          "replace-hide-independently",
+          "replace-pass-and-restore-duplicates",
+          "authorization-origin-view-independent-of-visibility",
+          "cached-origin-fill",
+          "cached-origin-hit"
+        ],
+        "observable": [
+          "replace-hide-independently"
+        ],
+        "reload": [
+          "before-visibility-reload",
+          "visibility-reload-passes-repeated-fields"
+        ]
+      },
+      "applicability": {
+        "profiles": [
+          "application",
+          "full"
+        ],
+        "scope": "uwsgi origin response heads, ordinary named fields, and HTTP, server and nested location inheritance with pinned header defaults enabled. Origin and sent authorization fields, proven cache hits, revalidation and retained reload. A separate comparison repeats the matrix over verified origin TLS."
+      },
+      "excluded_comparisons": "Generic generated and transport headers are excluded. The matrix compares exact selected field absence, values, multiplicity, order, status and response body.",
+      "open_obligations": {
+        "protected_fields": "Pass exceptions cannot reveal trusted X-Accel controls or override protocol-owned header handling. Header policy size and field grammar are bounded.",
+        "lifecycle": "Informational response visibility and additional error/filter interactions remain open. Adapter-specific error interception remains open.",
+        "reference_defaults": "Compare all stock defaults including gateway-generated Date and Server and CGI Status handling independently of the origin header policy."
+      }
+    },
+    "oss/src/http/modules/ngx_http_uwsgi_module.c/ngx_http_uwsgi_module/uwsgi_pass_header/35": {
+      "module": "ngx_http_uwsgi_module",
+      "fixture": "http-uwsgi-response-visibility",
+      "scope_version": 2,
+      "context": [
+        "NGX_HTTP_MAIN_CONF",
+        "NGX_HTTP_SRV_CONF",
+        "NGX_HTTP_LOC_CONF"
+      ],
+      "arguments": "One field name per declaration. Names are compared case-insensitively.",
+      "default": "Module-specific origin hide set and no explicit pass exceptions.",
+      "inheritance": "Each list independently inherits until declared. The effective pass list removes matching fields from the union of built-in and explicitly hidden fields.",
+      "implementation": [
+        "src/headers.rs:UpstreamVisibility",
+        "src/config_compiler.rs:resolve_location",
+        "src/proxy.rs:dispatch",
+        "src/body.rs:GuardBody"
+      ],
+      "required": {
+        "valid_arguments": [
+          "replace-pass-and-restore-duplicates"
+        ],
+        "invalid_arguments": [
+          "reject-hide-arity",
+          "reject-pass-arity"
+        ],
+        "defaults": [
+          "http-hide-server-pass"
+        ],
+        "contexts": [
+          "http-hide-server-pass",
+          "inherit-both-in-parent"
+        ],
+        "inheritance": [
+          "inherit-both-in-parent",
+          "replace-pass-and-restore-duplicates"
+        ],
+        "boundary": [
+          "replace-pass-and-restore-duplicates"
+        ],
+        "interactions": [
+          "replace-hide-independently",
+          "replace-pass-and-restore-duplicates",
+          "authorization-origin-view-independent-of-visibility",
+          "cached-origin-fill",
+          "cached-origin-hit"
+        ],
+        "observable": [
+          "replace-pass-and-restore-duplicates"
+        ],
+        "reload": [
+          "before-visibility-reload",
+          "visibility-reload-passes-repeated-fields"
+        ]
+      },
+      "applicability": {
+        "profiles": [
+          "application",
+          "full"
+        ],
+        "scope": "uwsgi origin response heads, ordinary named fields, and HTTP, server and nested location inheritance with pinned header defaults enabled. Origin and sent authorization fields, proven cache hits, revalidation and retained reload. A separate comparison repeats the matrix over verified origin TLS."
+      },
+      "excluded_comparisons": "Generic generated and transport headers are excluded. The matrix compares exact selected field absence, values, multiplicity, order, status and response body.",
+      "open_obligations": {
+        "protected_fields": "Pass exceptions cannot reveal trusted X-Accel controls or override protocol-owned header handling. Header policy size and field grammar are bounded.",
+        "lifecycle": "Informational response visibility and additional error/filter interactions remain open. Adapter-specific error interception remains open.",
+        "reference_defaults": "Compare all stock defaults including gateway-generated Date and Server and CGI Status handling independently of the origin header policy."
+      }
+    },
+    "oss/src/http/modules/ngx_http_scgi_module.c/ngx_http_scgi_module/scgi_hide_header/21": {
+      "module": "ngx_http_scgi_module",
+      "fixture": "http-scgi-response-visibility",
+      "scope_version": 2,
+      "context": [
+        "NGX_HTTP_MAIN_CONF",
+        "NGX_HTTP_SRV_CONF",
+        "NGX_HTTP_LOC_CONF"
+      ],
+      "arguments": "One field name per declaration. Names are compared case-insensitively.",
+      "default": "Module-specific origin hide set and no explicit pass exceptions.",
+      "inheritance": "Each list independently inherits until declared. The effective pass list removes matching fields from the union of built-in and explicitly hidden fields.",
+      "implementation": [
+        "src/headers.rs:UpstreamVisibility",
+        "src/config_compiler.rs:resolve_location",
+        "src/proxy.rs:dispatch",
+        "src/body.rs:GuardBody"
+      ],
+      "required": {
+        "valid_arguments": [
+          "replace-hide-independently"
+        ],
+        "invalid_arguments": [
+          "reject-hide-arity",
+          "reject-pass-arity"
+        ],
+        "defaults": [
+          "http-hide-server-pass"
+        ],
+        "contexts": [
+          "http-hide-server-pass",
+          "inherit-both-in-parent"
+        ],
+        "inheritance": [
+          "inherit-both-in-parent",
+          "replace-hide-independently"
+        ],
+        "boundary": [
+          "replace-pass-and-restore-duplicates"
+        ],
+        "interactions": [
+          "replace-hide-independently",
+          "replace-pass-and-restore-duplicates",
+          "authorization-origin-view-independent-of-visibility",
+          "cached-origin-fill",
+          "cached-origin-hit"
+        ],
+        "observable": [
+          "replace-hide-independently"
+        ],
+        "reload": [
+          "before-visibility-reload",
+          "visibility-reload-passes-repeated-fields"
+        ]
+      },
+      "applicability": {
+        "profiles": [
+          "application",
+          "full"
+        ],
+        "scope": "scgi origin response heads, ordinary named fields, and HTTP, server and nested location inheritance with pinned header defaults enabled. Origin and sent authorization fields, proven cache hits, revalidation and retained reload."
+      },
+      "excluded_comparisons": "Generic generated and transport headers are excluded. The matrix compares exact selected field absence, values, multiplicity, order, status and response body.",
+      "open_obligations": {
+        "protected_fields": "Pass exceptions cannot reveal trusted X-Accel controls or override protocol-owned header handling. Header policy size and field grammar are bounded.",
+        "lifecycle": "Informational response visibility and additional error/filter interactions remain open. Adapter-specific error interception remains open.",
+        "reference_defaults": "Compare all stock defaults including gateway-generated Date and Server and CGI Status handling independently of the origin header policy."
+      }
+    },
+    "oss/src/http/modules/ngx_http_scgi_module.c/ngx_http_scgi_module/scgi_pass_header/33": {
+      "module": "ngx_http_scgi_module",
+      "fixture": "http-scgi-response-visibility",
+      "scope_version": 2,
+      "context": [
+        "NGX_HTTP_MAIN_CONF",
+        "NGX_HTTP_SRV_CONF",
+        "NGX_HTTP_LOC_CONF"
+      ],
+      "arguments": "One field name per declaration. Names are compared case-insensitively.",
+      "default": "Module-specific origin hide set and no explicit pass exceptions.",
+      "inheritance": "Each list independently inherits until declared. The effective pass list removes matching fields from the union of built-in and explicitly hidden fields.",
+      "implementation": [
+        "src/headers.rs:UpstreamVisibility",
+        "src/config_compiler.rs:resolve_location",
+        "src/proxy.rs:dispatch",
+        "src/body.rs:GuardBody"
+      ],
+      "required": {
+        "valid_arguments": [
+          "replace-pass-and-restore-duplicates"
+        ],
+        "invalid_arguments": [
+          "reject-hide-arity",
+          "reject-pass-arity"
+        ],
+        "defaults": [
+          "http-hide-server-pass"
+        ],
+        "contexts": [
+          "http-hide-server-pass",
+          "inherit-both-in-parent"
+        ],
+        "inheritance": [
+          "inherit-both-in-parent",
+          "replace-pass-and-restore-duplicates"
+        ],
+        "boundary": [
+          "replace-pass-and-restore-duplicates"
+        ],
+        "interactions": [
+          "replace-hide-independently",
+          "replace-pass-and-restore-duplicates",
+          "authorization-origin-view-independent-of-visibility",
+          "cached-origin-fill",
+          "cached-origin-hit"
+        ],
+        "observable": [
+          "replace-pass-and-restore-duplicates"
+        ],
+        "reload": [
+          "before-visibility-reload",
+          "visibility-reload-passes-repeated-fields"
+        ]
+      },
+      "applicability": {
+        "profiles": [
+          "application",
+          "full"
+        ],
+        "scope": "scgi origin response heads, ordinary named fields, and HTTP, server and nested location inheritance with pinned header defaults enabled. Origin and sent authorization fields, proven cache hits, revalidation and retained reload."
+      },
+      "excluded_comparisons": "Generic generated and transport headers are excluded. The matrix compares exact selected field absence, values, multiplicity, order, status and response body.",
+      "open_obligations": {
+        "protected_fields": "Pass exceptions cannot reveal trusted X-Accel controls or override protocol-owned header handling. Header policy size and field grammar are bounded.",
+        "lifecycle": "Informational response visibility and additional error/filter interactions remain open. Adapter-specific error interception remains open.",
+        "reference_defaults": "Compare all stock defaults including gateway-generated Date and Server and CGI Status handling independently of the origin header policy."
+      }
+    },
+    "oss/src/http/modules/ngx_http_proxy_module.c/ngx_http_proxy_module/proxy_cache_revalidate/17": {
+      "module": "ngx_http_proxy_module",
+      "fixture": "http-proxy-cache-revalidation",
+      "scope_version": 2,
+      "context": [
+        "NGX_HTTP_MAIN_CONF",
+        "NGX_HTTP_SRV_CONF",
+        "NGX_HTTP_LOC_CONF"
+      ],
+      "arguments": "A single on or off value accepted by ngx_conf_set_flag_slot.",
+      "default": "Off in NGINX. Cauce preserves native validator selection when unset. Set false to select unconditional replacement.",
+      "inheritance": "An unset flag inherits from the enclosing HTTP, server or location configuration.",
+      "implementation": [
+        "src/upstream_policy.rs:DeclaredUpstreamPolicy",
+        "src/cache.rs:Fill::conditional",
+        "src/proxy.rs:Revalidation"
+      ],
+      "required": {
+        "valid_arguments": [
+          "fill-enabled",
+          "fill-disabled",
+          "fill-etag",
+          "fill-modified",
+          "fill-without-validators"
+        ],
+        "invalid_arguments": [
+          "reject-revalidate-flag",
+          "reject-duplicate-revalidate-flag"
+        ],
+        "defaults": [
+          "fresh-hit-enabled",
+          "fresh-hit-disabled"
+        ],
+        "contexts": [
+          "fill-enabled",
+          "fill-disabled",
+          "fill-server-off",
+          "fill-location-override",
+          "server-off-replaces",
+          "nested-location-restores-renewal"
+        ],
+        "inheritance": [
+          "stale-revalidate-with-both-validators",
+          "stale-replace-without-validators"
+        ],
+        "boundary": [
+          "stale-revalidate-with-both-validators",
+          "stale-replace-without-validators",
+          "etag-only-renewal",
+          "last-modified-only-renewal",
+          "no-validators-replaces"
+        ],
+        "interactions": [
+          "fresh-hit-enabled",
+          "fresh-hit-disabled",
+          "hit-after-renewal",
+          "hit-after-replacement"
+        ],
+        "observable": [
+          "hit-after-renewal",
+          "hit-after-replacement"
+        ],
+        "reload": [
+          "fill-before-reload",
+          "fill-after-reload",
+          "reload-switches-off"
+        ]
+      },
+      "applicability": {
+        "profiles": [
+          "full"
+        ],
+        "scope": "proxy GET responses with explicit public freshness, ETag and Last-Modified, bounded synchronous expired-entry renewal, and native cache safety protections. Single validators, missing validators, HTTP/server/nested location precedence and policy changes on reload."
+      },
+      "excluded_comparisons": "No normalization of selected field values or body bytes. Generated server, Cache-Status and transport fields are incomparable across products.",
+      "open_obligations": {
+        "revalidation_default": "The NGINX default is off. Omission preserves Cauce native validator selection. Set false for the reference behavior.",
+        "revalidation_metadata": "Cauce merges permitted 304 response headers and rejects private, cookie-bearing or incompatible Vary changes. NGINX renews validity while returning the stored headers.",
+        "revalidation_preconditions": "A stale client-conditional Cauce request bypasses cache publication with client validators intact. NGINX cache-enabled upstream defaults select cache-owned headers.",
+        "lifecycle": "Native proxy tests cover stale fallback, concurrent fills, background refresh and cancellation, disk persistence and invalidation. Differential cache lock, background and disk lifecycle and independent application adapter cancellation remain open."
+      }
+    },
+    "oss/src/http/modules/ngx_http_fastcgi_module.c/ngx_http_fastcgi_module/fastcgi_cache_revalidate/16": {
+      "module": "ngx_http_fastcgi_module",
+      "fixture": "http-fastcgi-cache-revalidation",
+      "scope_version": 2,
+      "context": [
+        "NGX_HTTP_MAIN_CONF",
+        "NGX_HTTP_SRV_CONF",
+        "NGX_HTTP_LOC_CONF"
+      ],
+      "arguments": "A single on or off value accepted by ngx_conf_set_flag_slot.",
+      "default": "Off in NGINX. Cauce preserves native validator selection when unset. Set false to select unconditional replacement.",
+      "inheritance": "An unset flag inherits from the enclosing HTTP, server or location configuration.",
+      "implementation": [
+        "src/upstream_policy.rs:DeclaredUpstreamPolicy",
+        "src/cache.rs:Fill::conditional",
+        "src/proxy.rs:Revalidation"
+      ],
+      "required": {
+        "valid_arguments": [
+          "fill-enabled",
+          "fill-disabled",
+          "fill-etag",
+          "fill-modified",
+          "fill-without-validators"
+        ],
+        "invalid_arguments": [
+          "reject-revalidate-flag",
+          "reject-duplicate-revalidate-flag"
+        ],
+        "defaults": [
+          "fresh-hit-enabled",
+          "fresh-hit-disabled"
+        ],
+        "contexts": [
+          "fill-enabled",
+          "fill-disabled",
+          "fill-server-off",
+          "fill-location-override",
+          "server-off-replaces",
+          "nested-location-restores-renewal"
+        ],
+        "inheritance": [
+          "stale-revalidate-with-both-validators",
+          "stale-replace-without-validators"
+        ],
+        "boundary": [
+          "stale-revalidate-with-both-validators",
+          "stale-replace-without-validators",
+          "etag-only-renewal",
+          "last-modified-only-renewal",
+          "no-validators-replaces"
+        ],
+        "interactions": [
+          "fresh-hit-enabled",
+          "fresh-hit-disabled",
+          "hit-after-renewal",
+          "hit-after-replacement"
+        ],
+        "observable": [
+          "hit-after-renewal",
+          "hit-after-replacement"
+        ],
+        "reload": [
+          "fill-before-reload",
+          "fill-after-reload",
+          "reload-switches-off"
+        ]
+      },
+      "applicability": {
+        "profiles": [
+          "full"
+        ],
+        "scope": "fastcgi GET responses with explicit public freshness, ETag and Last-Modified, bounded synchronous expired-entry renewal, and native cache safety protections. Single validators, missing validators, HTTP/server/nested location precedence and policy changes on reload."
+      },
+      "excluded_comparisons": "No normalization of selected field values or body bytes. Generated server, Cache-Status and transport fields are incomparable across products.",
+      "open_obligations": {
+        "revalidation_default": "The NGINX default is off. Omission preserves Cauce native validator selection. Set false for the reference behavior.",
+        "revalidation_metadata": "Cauce merges permitted 304 response headers and rejects private, cookie-bearing or incompatible Vary changes. NGINX renews validity while returning the stored headers.",
+        "revalidation_preconditions": "A stale client-conditional Cauce request bypasses cache publication with client validators intact. NGINX cache-enabled upstream defaults select cache-owned headers.",
+        "lifecycle": "Native proxy tests cover stale fallback, concurrent fills, background refresh and cancellation, disk persistence and invalidation. Differential cache lock, background and disk lifecycle and independent application adapter cancellation remain open."
+      }
+    },
+    "oss/src/http/modules/ngx_http_uwsgi_module.c/ngx_http_uwsgi_module/uwsgi_cache_revalidate/16": {
+      "module": "ngx_http_uwsgi_module",
+      "fixture": "http-uwsgi-cache-revalidation",
+      "scope_version": 2,
+      "context": [
+        "NGX_HTTP_MAIN_CONF",
+        "NGX_HTTP_SRV_CONF",
+        "NGX_HTTP_LOC_CONF"
+      ],
+      "arguments": "A single on or off value accepted by ngx_conf_set_flag_slot.",
+      "default": "Off in NGINX. Cauce preserves native validator selection when unset. Set false to select unconditional replacement.",
+      "inheritance": "An unset flag inherits from the enclosing HTTP, server or location configuration.",
+      "implementation": [
+        "src/upstream_policy.rs:DeclaredUpstreamPolicy",
+        "src/cache.rs:Fill::conditional",
+        "src/proxy.rs:Revalidation"
+      ],
+      "required": {
+        "valid_arguments": [
+          "fill-enabled",
+          "fill-disabled",
+          "fill-etag",
+          "fill-modified",
+          "fill-without-validators"
+        ],
+        "invalid_arguments": [
+          "reject-revalidate-flag",
+          "reject-duplicate-revalidate-flag"
+        ],
+        "defaults": [
+          "fresh-hit-enabled",
+          "fresh-hit-disabled"
+        ],
+        "contexts": [
+          "fill-enabled",
+          "fill-disabled",
+          "fill-server-off",
+          "fill-location-override",
+          "server-off-replaces",
+          "nested-location-restores-renewal"
+        ],
+        "inheritance": [
+          "stale-revalidate-with-both-validators",
+          "stale-replace-without-validators"
+        ],
+        "boundary": [
+          "stale-revalidate-with-both-validators",
+          "stale-replace-without-validators",
+          "etag-only-renewal",
+          "last-modified-only-renewal",
+          "no-validators-replaces"
+        ],
+        "interactions": [
+          "fresh-hit-enabled",
+          "fresh-hit-disabled",
+          "hit-after-renewal",
+          "hit-after-replacement"
+        ],
+        "observable": [
+          "hit-after-renewal",
+          "hit-after-replacement"
+        ],
+        "reload": [
+          "fill-before-reload",
+          "fill-after-reload",
+          "reload-switches-off"
+        ]
+      },
+      "applicability": {
+        "profiles": [
+          "full"
+        ],
+        "scope": "uwsgi GET responses with explicit public freshness, ETag and Last-Modified, bounded synchronous expired-entry renewal, and native cache safety protections. Single validators, missing validators, HTTP/server/nested location precedence and policy changes on reload."
+      },
+      "excluded_comparisons": "No normalization of selected field values or body bytes. Generated server, Cache-Status and transport fields are incomparable across products.",
+      "open_obligations": {
+        "revalidation_default": "The NGINX default is off. Omission preserves Cauce native validator selection. Set false for the reference behavior.",
+        "revalidation_metadata": "Cauce merges permitted 304 response headers and rejects private, cookie-bearing or incompatible Vary changes. NGINX renews validity while returning the stored headers.",
+        "revalidation_preconditions": "A stale client-conditional Cauce request bypasses cache publication with client validators intact. NGINX cache-enabled upstream defaults select cache-owned headers.",
+        "lifecycle": "Native proxy tests cover stale fallback, concurrent fills, background refresh and cancellation, disk persistence and invalidation. Differential cache lock, background and disk lifecycle and independent application adapter cancellation remain open."
+      }
+    },
+    "oss/src/http/modules/ngx_http_scgi_module.c/ngx_http_scgi_module/scgi_cache_revalidate/16": {
+      "module": "ngx_http_scgi_module",
+      "fixture": "http-scgi-cache-revalidation",
+      "scope_version": 2,
+      "context": [
+        "NGX_HTTP_MAIN_CONF",
+        "NGX_HTTP_SRV_CONF",
+        "NGX_HTTP_LOC_CONF"
+      ],
+      "arguments": "A single on or off value accepted by ngx_conf_set_flag_slot.",
+      "default": "Off in NGINX. Cauce preserves native validator selection when unset. Set false to select unconditional replacement.",
+      "inheritance": "An unset flag inherits from the enclosing HTTP, server or location configuration.",
+      "implementation": [
+        "src/upstream_policy.rs:DeclaredUpstreamPolicy",
+        "src/cache.rs:Fill::conditional",
+        "src/proxy.rs:Revalidation"
+      ],
+      "required": {
+        "valid_arguments": [
+          "fill-enabled",
+          "fill-disabled",
+          "fill-etag",
+          "fill-modified",
+          "fill-without-validators"
+        ],
+        "invalid_arguments": [
+          "reject-revalidate-flag",
+          "reject-duplicate-revalidate-flag"
+        ],
+        "defaults": [
+          "fresh-hit-enabled",
+          "fresh-hit-disabled"
+        ],
+        "contexts": [
+          "fill-enabled",
+          "fill-disabled",
+          "fill-server-off",
+          "fill-location-override",
+          "server-off-replaces",
+          "nested-location-restores-renewal"
+        ],
+        "inheritance": [
+          "stale-revalidate-with-both-validators",
+          "stale-replace-without-validators"
+        ],
+        "boundary": [
+          "stale-revalidate-with-both-validators",
+          "stale-replace-without-validators",
+          "etag-only-renewal",
+          "last-modified-only-renewal",
+          "no-validators-replaces"
+        ],
+        "interactions": [
+          "fresh-hit-enabled",
+          "fresh-hit-disabled",
+          "hit-after-renewal",
+          "hit-after-replacement"
+        ],
+        "observable": [
+          "hit-after-renewal",
+          "hit-after-replacement"
+        ],
+        "reload": [
+          "fill-before-reload",
+          "fill-after-reload",
+          "reload-switches-off"
+        ]
+      },
+      "applicability": {
+        "profiles": [
+          "full"
+        ],
+        "scope": "scgi GET responses with explicit public freshness, ETag and Last-Modified, bounded synchronous expired-entry renewal, and native cache safety protections. Single validators, missing validators, HTTP/server/nested location precedence and policy changes on reload."
+      },
+      "excluded_comparisons": "No normalization of selected field values or body bytes. Generated server, Cache-Status and transport fields are incomparable across products.",
+      "open_obligations": {
+        "revalidation_default": "The NGINX default is off. Omission preserves Cauce native validator selection. Set false for the reference behavior.",
+        "revalidation_metadata": "Cauce merges permitted 304 response headers and rejects private, cookie-bearing or incompatible Vary changes. NGINX renews validity while returning the stored headers.",
+        "revalidation_preconditions": "A stale client-conditional Cauce request bypasses cache publication with client validators intact. NGINX cache-enabled upstream defaults select cache-owned headers.",
+        "lifecycle": "Native proxy tests cover stale fallback, concurrent fills, background refresh and cancellation, disk persistence and invalidation. Differential cache lock, background and disk lifecycle and independent application adapter cancellation remain open."
+      }
+    },
+    "oss/src/http/modules/ngx_http_memcached_module.c/ngx_http_memcached_module/memcached_bind/0": {
+      "module": "ngx_http_memcached_module",
+      "scope_version": 1,
+      "fixture": "memcached-bind",
+      "context": [
+        "NGX_HTTP_MAIN_CONF",
+        "NGX_HTTP_SRV_CONF",
+        "NGX_HTTP_LOC_CONF"
+      ],
+      "arguments": "Literal source address with optional port, a variable, off, and optional transparent modifier.",
+      "default": "No source bind from the local directive.",
+      "inheritance": "Reference transport and retry settings merge into child locations. Cauce compiles each setting independently.",
+      "implementation": [
+        "src/memcached.rs",
+        "src/pool.rs",
+        "src/upstream_policy.rs",
+        "src/config_compiler.rs",
+        "src/proxy.rs"
+      ],
+      "required": {
+        "valid_arguments": [
+          "bind-literal",
+          "bind-off"
+        ],
+        "invalid_arguments": [
+          "invalid-bind"
+        ],
+        "defaults": [
+          "bind-literal"
+        ],
+        "contexts": [
+          "bind-literal"
+        ],
+        "inheritance": [
+          "bind-literal"
+        ],
+        "boundary": [
+          "bind-off"
+        ],
+        "interactions": [
+          "bind-off"
+        ],
+        "observable": [
+          "bind-literal",
+          "bind-off"
+        ]
+      },
+      "applicability": {
+        "profiles": [
+          "full"
+        ],
+        "scope": "Observed HTTP/1.1 loopback cases, with literal configured targets and native budget limits."
+      },
+      "excluded_comparisons": "Generic errors and incidental transport headers. Header observations select content length, content type and gzip encoding where applicable.",
+      "open_obligations": {
+        "transparent_binding": "Cauce permits literal non-transparent bind and off. Dynamic and transparent source binding are unsupported.",
+        "inheritance": "Verify independent server and location inheritance, IPv6 source binding and reload."
+      }
+    },
+    "oss/src/http/modules/ngx_http_memcached_module.c/ngx_http_memcached_module/memcached_buffer_size/1": {
+      "module": "ngx_http_memcached_module",
+      "scope_version": 1,
+      "fixture": "memcached-buffer_size",
+      "context": [
+        "NGX_HTTP_MAIN_CONF",
+        "NGX_HTTP_SRV_CONF",
+        "NGX_HTTP_LOC_CONF"
+      ],
+      "arguments": "A size argument.",
+      "default": "One platform page.",
+      "inheritance": "Reference transport and retry settings merge into child locations. Cauce compiles each setting independently.",
+      "implementation": [
+        "src/memcached.rs",
+        "src/pool.rs",
+        "src/upstream_policy.rs",
+        "src/config_compiler.rs",
+        "src/proxy.rs"
+      ],
+      "required": {
+        "valid_arguments": [
+          "buffer-allows-header",
+          "buffer-rejects-long-header"
+        ],
+        "invalid_arguments": [
+          "invalid-buffer_size"
+        ],
+        "defaults": [
+          "buffer-allows-header"
+        ],
+        "contexts": [
+          "buffer-allows-header"
+        ],
+        "inheritance": [
+          "buffer-allows-header"
+        ],
+        "boundary": [
+          "buffer-rejects-long-header"
+        ],
+        "interactions": [
+          "buffer-rejects-long-header"
+        ],
+        "observable": [
+          "buffer-allows-header",
+          "buffer-rejects-long-header"
+        ]
+      },
+      "applicability": {
+        "profiles": [
+          "full"
+        ],
+        "scope": "Observed HTTP/1.1 loopback cases, with literal configured targets and native budget limits."
+      },
+      "excluded_comparisons": "Generic errors and incidental transport headers. Header observations select content length, content type and gzip encoding where applicable.",
+      "open_obligations": {
+        "body_commitment": "Cauce uses a bounded header buffer plus independent complete-value capture. The reference uses the buffer while streaming.",
+        "defaults": "Verify the implicit platform page threshold and inherited settings."
+      }
+    },
+    "oss/src/http/modules/ngx_http_memcached_module.c/ngx_http_memcached_module/memcached_connect_timeout/2": {
+      "module": "ngx_http_memcached_module",
+      "scope_version": 1,
+      "fixture": "memcached-connect_timeout",
+      "context": [
+        "NGX_HTTP_MAIN_CONF",
+        "NGX_HTTP_SRV_CONF",
+        "NGX_HTTP_LOC_CONF"
+      ],
+      "arguments": "A duration argument.",
+      "default": "60 seconds.",
+      "inheritance": "Reference transport and retry settings merge into child locations. Cauce compiles each setting independently.",
+      "implementation": [
+        "src/memcached.rs",
+        "src/pool.rs",
+        "src/upstream_policy.rs",
+        "src/config_compiler.rs",
+        "src/proxy.rs"
+      ],
+      "required": {
+        "valid_arguments": [
+          "explicit-budget-healthy",
+          "explicit-budget-connect-refused"
+        ],
+        "invalid_arguments": [
+          "invalid-connect_timeout"
+        ],
+        "defaults": [
+          "explicit-budget-healthy"
+        ],
+        "contexts": [
+          "explicit-budget-healthy"
+        ],
+        "inheritance": [
+          "explicit-budget-healthy"
+        ],
+        "boundary": [
+          "explicit-budget-connect-refused"
+        ],
+        "interactions": [
+          "explicit-budget-connect-refused"
+        ],
+        "observable": [
+          "explicit-budget-healthy",
+          "explicit-budget-connect-refused"
+        ]
+      },
+      "applicability": {
+        "profiles": [
+          "full"
+        ],
+        "scope": "Observed HTTP/1.1 loopback cases, with literal configured targets and native budget limits."
+      },
+      "excluded_comparisons": "Generic errors and incidental transport headers. Header observations select content length, content type and gzip encoding where applicable.",
+      "open_obligations": {
+        "bounded_duration": "The shared Cauce process cap and native duration grammar apply.",
+        "phase_timing": "Explicit budget, successful connection and refused connection are covered. A delayed acquisition fixture must prove connect expiry."
+      }
+    },
+    "oss/src/http/modules/ngx_http_memcached_module.c/ngx_http_memcached_module/memcached_gzip_flag/3": {
+      "module": "ngx_http_memcached_module",
+      "scope_version": 1,
+      "fixture": "memcached-gzip_flag",
+      "context": [
+        "NGX_HTTP_MAIN_CONF",
+        "NGX_HTTP_SRV_CONF",
+        "NGX_HTTP_LOC_CONF"
+      ],
+      "arguments": "A numeric bitmask.",
+      "default": "Zero, with no gzip bit test.",
+      "inheritance": "Reference transport and retry settings merge into child locations. Cauce compiles each setting independently.",
+      "implementation": [
+        "src/memcached.rs",
+        "src/pool.rs",
+        "src/upstream_policy.rs",
+        "src/config_compiler.rs",
+        "src/proxy.rs"
+      ],
+      "required": {
+        "valid_arguments": [
+          "real-hit",
+          "real-head",
+          "real-miss",
+          "real-gzip",
+          "real-gzip-default-off"
+        ],
+        "invalid_arguments": [
+          "invalid-gzip_flag"
+        ],
+        "defaults": [
+          "real-hit"
+        ],
+        "contexts": [
+          "real-hit"
+        ],
+        "inheritance": [
+          "real-hit"
+        ],
+        "boundary": [
+          "real-gzip-default-off"
+        ],
+        "interactions": [
+          "real-gzip-default-off"
+        ],
+        "observable": [
+          "real-hit",
+          "real-head",
+          "real-miss",
+          "real-gzip",
+          "real-gzip-default-off"
+        ]
+      },
+      "applicability": {
+        "profiles": [
+          "full"
+        ],
+        "scope": "Observed HTTP/1.1 loopback cases, with literal configured targets and native budget limits."
+      },
+      "excluded_comparisons": "Generic errors and incidental transport headers. Header observations select content length, content type and gzip encoding where applicable.",
+      "open_obligations": {
+        "inheritance": "The module proves an HTTP-scope update on reload. Verify individual registration inheritance at server and nested location contexts and numeric bounds."
+      }
+    },
+    "oss/src/http/modules/ngx_http_memcached_module.c/ngx_http_memcached_module/memcached_next_upstream/4": {
+      "module": "ngx_http_memcached_module",
+      "scope_version": 1,
+      "fixture": "memcached-next_upstream",
+      "context": [
+        "NGX_HTTP_MAIN_CONF",
+        "NGX_HTTP_SRV_CONF",
+        "NGX_HTTP_LOC_CONF"
+      ],
+      "arguments": "One or more of error, timeout, invalid_response, not_found, off.",
+      "default": "error and timeout.",
+      "inheritance": "Reference transport and retry settings merge into child locations. Cauce compiles each setting independently.",
+      "implementation": [
+        "src/memcached.rs",
+        "src/pool.rs",
+        "src/upstream_policy.rs",
+        "src/config_compiler.rs",
+        "src/proxy.rs"
+      ],
+      "required": {
+        "valid_arguments": [
+          "read-slow-passes",
+          "read-idle-times-out",
+          "retry-miss-by-policy",
+          "retry-invalid-by-policy",
+          "retry-off",
+          "retry-one-attempt",
+          "retry-two-attempts",
+          "retry-expired-window",
+          "retry-unlimited-window"
+        ],
+        "invalid_arguments": [
+          "invalid-next_upstream"
+        ],
+        "defaults": [
+          "read-slow-passes"
+        ],
+        "contexts": [
+          "read-slow-passes"
+        ],
+        "inheritance": [
+          "read-slow-passes"
+        ],
+        "boundary": [
+          "retry-unlimited-window"
+        ],
+        "interactions": [
+          "retry-unlimited-window"
+        ],
+        "observable": [
+          "read-slow-passes",
+          "read-idle-times-out",
+          "retry-miss-by-policy",
+          "retry-invalid-by-policy",
+          "retry-off",
+          "retry-one-attempt",
+          "retry-two-attempts",
+          "retry-expired-window",
+          "retry-unlimited-window"
+        ]
+      },
+      "applicability": {
+        "profiles": [
+          "full"
+        ],
+        "scope": "Observed HTTP/1.1 loopback cases, with literal configured targets and native budget limits."
+      },
+      "excluded_comparisons": "Generic errors and incidental transport headers. Header observations select content length, content type and gzip encoding where applicable.",
+      "open_obligations": {
+        "body_commitment": "Cauce can retry a malformed or timed-out value before HTTP commitment. The reference may already have begun delivery.",
+        "retry_order": "Cauce uses native group selection and passive endpoint eligibility. Reference survivor selection and socket failures need more cases."
+      }
+    },
+    "oss/src/http/modules/ngx_http_memcached_module.c/ngx_http_memcached_module/memcached_next_upstream_timeout/5": {
+      "module": "ngx_http_memcached_module",
+      "scope_version": 1,
+      "fixture": "memcached-next_upstream_timeout",
+      "context": [
+        "NGX_HTTP_MAIN_CONF",
+        "NGX_HTTP_SRV_CONF",
+        "NGX_HTTP_LOC_CONF"
+      ],
+      "arguments": "A duration argument.",
+      "default": "Zero, with no separate retry time window.",
+      "inheritance": "Reference transport and retry settings merge into child locations. Cauce compiles each setting independently.",
+      "implementation": [
+        "src/memcached.rs",
+        "src/pool.rs",
+        "src/upstream_policy.rs",
+        "src/config_compiler.rs",
+        "src/proxy.rs"
+      ],
+      "required": {
+        "valid_arguments": [
+          "retry-miss-by-policy",
+          "retry-invalid-by-policy",
+          "retry-off",
+          "retry-one-attempt",
+          "retry-two-attempts",
+          "retry-expired-window",
+          "retry-unlimited-window"
+        ],
+        "invalid_arguments": [
+          "invalid-next_upstream_timeout"
+        ],
+        "defaults": [
+          "retry-miss-by-policy"
+        ],
+        "contexts": [
+          "retry-miss-by-policy"
+        ],
+        "inheritance": [
+          "retry-miss-by-policy"
+        ],
+        "boundary": [
+          "retry-unlimited-window"
+        ],
+        "interactions": [
+          "retry-unlimited-window"
+        ],
+        "observable": [
+          "retry-miss-by-policy",
+          "retry-invalid-by-policy",
+          "retry-off",
+          "retry-one-attempt",
+          "retry-two-attempts",
+          "retry-expired-window",
+          "retry-unlimited-window"
+        ]
+      },
+      "applicability": {
+        "profiles": [
+          "full"
+        ],
+        "scope": "Observed HTTP/1.1 loopback cases, with literal configured targets and native budget limits."
+      },
+      "excluded_comparisons": "Generic errors and incidental transport headers. Header observations select content length, content type and gzip encoding where applicable.",
+      "open_obligations": {
+        "retry_order": "The start of a new attempt is bounded by Cauce request and retry budgets. Verify timeout interaction with other upstream attempts and configuration contexts."
+      }
+    },
+    "oss/src/http/modules/ngx_http_memcached_module.c/ngx_http_memcached_module/memcached_next_upstream_tries/6": {
+      "module": "ngx_http_memcached_module",
+      "scope_version": 1,
+      "fixture": "memcached-next_upstream_tries",
+      "context": [
+        "NGX_HTTP_MAIN_CONF",
+        "NGX_HTTP_SRV_CONF",
+        "NGX_HTTP_LOC_CONF"
+      ],
+      "arguments": "A nonnegative attempt count.",
+      "default": "Zero, with available peers limiting retries.",
+      "inheritance": "Reference transport and retry settings merge into child locations. Cauce compiles each setting independently.",
+      "implementation": [
+        "src/memcached.rs",
+        "src/pool.rs",
+        "src/upstream_policy.rs",
+        "src/config_compiler.rs",
+        "src/proxy.rs"
+      ],
+      "required": {
+        "valid_arguments": [
+          "retry-miss-by-policy",
+          "retry-invalid-by-policy",
+          "retry-off",
+          "retry-one-attempt",
+          "retry-two-attempts",
+          "retry-expired-window",
+          "retry-unlimited-window"
+        ],
+        "invalid_arguments": [
+          "invalid-next_upstream_tries"
+        ],
+        "defaults": [
+          "retry-miss-by-policy"
+        ],
+        "contexts": [
+          "retry-miss-by-policy"
+        ],
+        "inheritance": [
+          "retry-miss-by-policy"
+        ],
+        "boundary": [
+          "retry-unlimited-window"
+        ],
+        "interactions": [
+          "retry-unlimited-window"
+        ],
+        "observable": [
+          "retry-miss-by-policy",
+          "retry-invalid-by-policy",
+          "retry-off",
+          "retry-one-attempt",
+          "retry-two-attempts",
+          "retry-expired-window",
+          "retry-unlimited-window"
+        ]
+      },
+      "applicability": {
+        "profiles": [
+          "full"
+        ],
+        "scope": "Observed HTTP/1.1 loopback cases, with literal configured targets and native budget limits."
+      },
+      "excluded_comparisons": "Generic errors and incidental transport headers. Header observations select content length, content type and gzip encoding where applicable.",
+      "open_obligations": {
+        "retry_limit": "Cauce permits at most sixteen distinct peers per route and never reuses a peer within a retrieval.",
+        "inheritance": "Verify inherited retry counts and an omitted zero default against multiple peers."
+      }
+    },
+    "oss/src/http/modules/ngx_http_memcached_module.c/ngx_http_memcached_module/memcached_pass/7": {
+      "module": "ngx_http_memcached_module",
+      "scope_version": 1,
+      "fixture": "memcached-pass",
+      "context": [
+        "NGX_HTTP_LOC_CONF",
+        "NGX_HTTP_LIF_CONF"
+      ],
+      "arguments": "A Memcached upstream group or address. The handler reads the separate memcached_key variable.",
+      "default": "No handler without the directive.",
+      "inheritance": "Reference handler selection and upstream configuration are separate. Cauce declares the retrieval route explicitly.",
+      "implementation": [
+        "src/memcached.rs",
+        "src/pool.rs",
+        "src/upstream_policy.rs",
+        "src/config_compiler.rs",
+        "src/proxy.rs"
+      ],
+      "required": {
+        "valid_arguments": [
+          "real-hit",
+          "real-head",
+          "real-miss",
+          "real-gzip",
+          "real-gzip-default-off",
+          "real-method-rejected",
+          "real-escaped-key"
+        ],
+        "invalid_arguments": [
+          "invalid-pass"
+        ],
+        "defaults": [
+          "real-hit"
+        ],
+        "contexts": [
+          "real-hit"
+        ],
+        "inheritance": [
+          "real-hit"
+        ],
+        "boundary": [
+          "real-escaped-key"
+        ],
+        "interactions": [
+          "real-escaped-key"
+        ],
+        "observable": [
+          "real-hit",
+          "real-head",
+          "real-miss",
+          "real-gzip",
+          "real-gzip-default-off",
+          "real-method-rejected",
+          "real-escaped-key"
+        ]
+      },
+      "applicability": {
+        "profiles": [
+          "full"
+        ],
+        "scope": "Observed HTTP/1.1 loopback cases, with literal configured targets and native budget limits."
+      },
+      "excluded_comparisons": "Generic errors and incidental transport headers. Header observations select content length, content type and gzip encoding where applicable.",
+      "open_obligations": {
+        "body_commitment": "Cauce validates the entire bounded value and END marker before HTTP commitment. NGINX streams bytes as they arrive.",
+        "handler_contexts": "Cauce uses a typed terminal route and compiled key. Reference location-if and MIME selection need separate coverage."
+      }
+    },
+    "oss/src/http/modules/ngx_http_memcached_module.c/ngx_http_memcached_module/memcached_read_timeout/8": {
+      "module": "ngx_http_memcached_module",
+      "scope_version": 1,
+      "fixture": "memcached-read_timeout",
+      "context": [
+        "NGX_HTTP_MAIN_CONF",
+        "NGX_HTTP_SRV_CONF",
+        "NGX_HTTP_LOC_CONF"
+      ],
+      "arguments": "A duration argument.",
+      "default": "60 seconds.",
+      "inheritance": "Reference transport and retry settings merge into child locations. Cauce compiles each setting independently.",
+      "implementation": [
+        "src/memcached.rs",
+        "src/pool.rs",
+        "src/upstream_policy.rs",
+        "src/config_compiler.rs",
+        "src/proxy.rs"
+      ],
+      "required": {
+        "valid_arguments": [
+          "read-slow-passes",
+          "read-idle-times-out"
+        ],
+        "invalid_arguments": [
+          "invalid-read_timeout"
+        ],
+        "defaults": [
+          "read-slow-passes"
+        ],
+        "contexts": [
+          "read-slow-passes"
+        ],
+        "inheritance": [
+          "read-slow-passes"
+        ],
+        "boundary": [
+          "read-idle-times-out"
+        ],
+        "interactions": [
+          "read-idle-times-out"
+        ],
+        "observable": [
+          "read-slow-passes",
+          "read-idle-times-out"
+        ]
+      },
+      "applicability": {
+        "profiles": [
+          "full"
+        ],
+        "scope": "Observed HTTP/1.1 loopback cases, with literal configured targets and native budget limits."
+      },
+      "excluded_comparisons": "Generic errors and incidental transport headers. Header observations select content length, content type and gzip encoding where applicable.",
+      "open_obligations": {
+        "bounded_duration": "The shared Cauce process cap and native duration grammar apply.",
+        "phase_timing": "Header inactivity is verified. Differential progress after the VALUE line depends on the different downstream commitment boundary."
+      }
+    },
+    "oss/src/http/modules/ngx_http_memcached_module.c/ngx_http_memcached_module/memcached_send_timeout/9": {
+      "module": "ngx_http_memcached_module",
+      "scope_version": 1,
+      "fixture": "memcached-send_timeout",
+      "context": [
+        "NGX_HTTP_MAIN_CONF",
+        "NGX_HTTP_SRV_CONF",
+        "NGX_HTTP_LOC_CONF"
+      ],
+      "arguments": "A duration argument.",
+      "default": "60 seconds.",
+      "inheritance": "Reference transport and retry settings merge into child locations. Cauce compiles each setting independently.",
+      "implementation": [
+        "src/memcached.rs",
+        "src/pool.rs",
+        "src/upstream_policy.rs",
+        "src/config_compiler.rs",
+        "src/proxy.rs"
+      ],
+      "required": {
+        "valid_arguments": [
+          "explicit-budget-healthy",
+          "explicit-budget-connect-refused"
+        ],
+        "invalid_arguments": [
+          "invalid-send_timeout"
+        ],
+        "defaults": [
+          "explicit-budget-healthy"
+        ],
+        "contexts": [
+          "explicit-budget-healthy"
+        ],
+        "inheritance": [
+          "explicit-budget-healthy"
+        ],
+        "boundary": [
+          "explicit-budget-connect-refused"
+        ],
+        "interactions": [
+          "explicit-budget-connect-refused"
+        ],
+        "observable": [
+          "explicit-budget-healthy",
+          "explicit-budget-connect-refused"
+        ]
+      },
+      "applicability": {
+        "profiles": [
+          "full"
+        ],
+        "scope": "Observed HTTP/1.1 loopback cases, with literal configured targets and native budget limits."
+      },
+      "excluded_comparisons": "Generic errors and incidental transport headers. Header observations select content length, content type and gzip encoding where applicable.",
+      "open_obligations": {
+        "bounded_duration": "The shared Cauce process cap and native duration grammar apply.",
+        "phase_timing": "A successful bounded get write is observed. A blocked socket-write fixture is needed to prove the timeout condition."
+      }
+    },
+    "oss/src/http/modules/ngx_http_memcached_module.c/ngx_http_memcached_module/memcached_socket_keepalive/10": {
+      "module": "ngx_http_memcached_module",
+      "scope_version": 2,
+      "fixture": "memcached-socket_keepalive",
+      "context": [
+        "NGX_HTTP_MAIN_CONF",
+        "NGX_HTTP_SRV_CONF",
+        "NGX_HTTP_LOC_CONF"
+      ],
+      "arguments": "on or off.",
+      "default": "Off.",
+      "inheritance": "Reference transport and retry settings merge into child locations. Cauce compiles each setting independently.",
+      "implementation": [
+        "src/memcached.rs",
+        "src/pool.rs",
+        "src/upstream_policy.rs",
+        "src/config_compiler.rs",
+        "src/proxy.rs"
+      ],
+      "required": {
+        "valid_arguments": [
+          "kernel-keepalive-stock-off",
+          "kernel-keepalive-explicit-on",
+          "local-off"
+        ],
+        "invalid_arguments": [
+          "invalid-socket_keepalive",
+          "missing-socket_keepalive-argument",
+          "extra-socket_keepalive-argument",
+          "duplicate-socket_keepalive"
+        ],
+        "defaults": [
+          "kernel-keepalive-stock-off"
+        ],
+        "contexts": [
+          "kernel-keepalive-stock-off",
+          "parent-policy",
+          "local-off"
+        ],
+        "inheritance": [
+          "kernel-keepalive-stock-off",
+          "parent-policy",
+          "local-off"
+        ],
+        "boundary": [
+          "kernel-keepalive-explicit-on",
+          "unix-ascii"
+        ],
+        "interactions": [
+          "kernel-keepalive-explicit-on"
+        ],
+        "observable": [
+          "kernel-keepalive-stock-off",
+          "kernel-keepalive-explicit-on",
+          "parent-policy",
+          "local-off",
+          "unix-ascii"
+        ],
+        "reload": [
+          "parent-policy",
+          "local-off",
+          "reload-parent-policy",
+          "reload-local-off"
+        ]
+      },
+      "applicability": {
+        "profiles": [
+          "full"
+        ],
+        "scope": "Observed HTTP/1.1 loopback cases, with literal configured targets and native budget limits."
+      },
+      "excluded_comparisons": "Generic errors and incidental transport headers. Header observations select content length, content type and gzip encoding where applicable.",
+      "open_obligations": {
+        "retained_reload": "The official fixture checks new outbound TCP sockets across reload. The diagnostic retained listener inode and in-flight socket must be integrated before that obligation can qualify.",
+        "unix_option": "Both engines accept AF_UNIX and deliver ASCII GET. NGINX attempts SO_KEEPALIVE even on AF_UNIX; Cauce applies it only to TCP. Review the applicability boundary without asserting syscall equivalence.",
+        "argument_extension": "Cauce accepts native and resolves it to off for Memcached. NGINX accepts only on or off; retain the difference in the contract review."
+      }
+    },
+    "oss/src/http/modules/ngx_http_fastcgi_module.c/ngx_http_fastcgi_module/fastcgi_buffer_size/1": {
+      "module": "ngx_http_fastcgi_module",
+      "fixture": "http-fastcgi-header-cap",
+      "scope_version": 1,
+      "context": [
+        "NGX_HTTP_MAIN_CONF",
+        "NGX_HTTP_SRV_CONF",
+        "NGX_HTTP_LOC_CONF"
+      ],
+      "arguments": "Size of the initial upstream buffer.",
+      "default": "One platform page in NGINX. Native CGI response heads use the configured process header cap.",
+      "inheritance": "The nearest explicit setting replaces the enclosing value.",
+      "implementation": [
+        "src/application/mod.rs:Reader::head",
+        "src/upstream_policy.rs:DeclaredUpstreamPolicy",
+        "src/config_compiler.rs"
+      ],
+      "required": {
+        "valid_arguments": [
+          "large-inherited-header",
+          "local-header-bound"
+        ],
+        "invalid_arguments": [
+          "reject-malformed-header-size"
+        ],
+        "defaults": [
+          "large-inherited-header"
+        ],
+        "contexts": [
+          "large-inherited-header",
+          "local-header-bound"
+        ],
+        "inheritance": [
+          "large-inherited-header"
+        ],
+        "boundary": [
+          "local-header-bound"
+        ],
+        "interactions": [
+          "large-inherited-header"
+        ],
+        "observable": [
+          "local-header-bound"
+        ]
+      },
+      "applicability": {
+        "profiles": [
+          "application",
+          "full"
+        ],
+        "scope": "CGI decoded upstream header size rejection with HTTP inheritance and a location override."
+      },
+      "excluded_comparisons": "Origin-generated body is compared on success. Generic 502 bodies and incidental transport fields are excluded.",
+      "open_obligations": {
+        "body_commitment": "Native header cap counts decoded CGI fields. The reference initial raw buffer includes preread body and protocol framing and affects later progressive commitment.",
+        "defaults": "Exact default sizes, raw record framing boundaries, broader inherited contexts and reload remain open."
+      }
+    },
+    "oss/src/http/modules/ngx_http_uwsgi_module.c/ngx_http_uwsgi_module/uwsgi_buffer_size/1": {
+      "module": "ngx_http_uwsgi_module",
+      "fixture": "http-uwsgi-header-cap",
+      "scope_version": 1,
+      "context": [
+        "NGX_HTTP_MAIN_CONF",
+        "NGX_HTTP_SRV_CONF",
+        "NGX_HTTP_LOC_CONF"
+      ],
+      "arguments": "Size of the initial upstream buffer.",
+      "default": "One platform page in NGINX. Native CGI response heads use the configured process header cap.",
+      "inheritance": "The nearest explicit setting replaces the enclosing value.",
+      "implementation": [
+        "src/application/mod.rs:Reader::head",
+        "src/upstream_policy.rs:DeclaredUpstreamPolicy",
+        "src/config_compiler.rs"
+      ],
+      "required": {
+        "valid_arguments": [
+          "large-inherited-header",
+          "local-header-bound"
+        ],
+        "invalid_arguments": [
+          "reject-malformed-header-size"
+        ],
+        "defaults": [
+          "large-inherited-header"
+        ],
+        "contexts": [
+          "large-inherited-header",
+          "local-header-bound"
+        ],
+        "inheritance": [
+          "large-inherited-header"
+        ],
+        "boundary": [
+          "local-header-bound"
+        ],
+        "interactions": [
+          "large-inherited-header"
+        ],
+        "observable": [
+          "local-header-bound"
+        ]
+      },
+      "applicability": {
+        "profiles": [
+          "application",
+          "full"
+        ],
+        "scope": "CGI decoded upstream header size rejection with HTTP inheritance and a location override."
+      },
+      "excluded_comparisons": "Origin-generated body is compared on success. Generic 502 bodies and incidental transport fields are excluded.",
+      "open_obligations": {
+        "body_commitment": "Native header cap counts decoded CGI fields. The reference initial raw buffer includes preread body and protocol framing and affects later progressive commitment.",
+        "defaults": "Exact default sizes, raw record framing boundaries, broader inherited contexts and reload remain open."
+      }
+    },
+    "oss/src/http/modules/ngx_http_scgi_module.c/ngx_http_scgi_module/scgi_buffer_size/1": {
+      "module": "ngx_http_scgi_module",
+      "fixture": "http-scgi-header-cap",
+      "scope_version": 1,
+      "context": [
+        "NGX_HTTP_MAIN_CONF",
+        "NGX_HTTP_SRV_CONF",
+        "NGX_HTTP_LOC_CONF"
+      ],
+      "arguments": "Size of the initial upstream buffer.",
+      "default": "One platform page in NGINX. Native CGI response heads use the configured process header cap.",
+      "inheritance": "The nearest explicit setting replaces the enclosing value.",
+      "implementation": [
+        "src/application/mod.rs:Reader::head",
+        "src/upstream_policy.rs:DeclaredUpstreamPolicy",
+        "src/config_compiler.rs"
+      ],
+      "required": {
+        "valid_arguments": [
+          "large-inherited-header",
+          "local-header-bound"
+        ],
+        "invalid_arguments": [
+          "reject-malformed-header-size"
+        ],
+        "defaults": [
+          "large-inherited-header"
+        ],
+        "contexts": [
+          "large-inherited-header",
+          "local-header-bound"
+        ],
+        "inheritance": [
+          "large-inherited-header"
+        ],
+        "boundary": [
+          "local-header-bound"
+        ],
+        "interactions": [
+          "large-inherited-header"
+        ],
+        "observable": [
+          "local-header-bound"
+        ]
+      },
+      "applicability": {
+        "profiles": [
+          "application",
+          "full"
+        ],
+        "scope": "CGI decoded upstream header size rejection with HTTP inheritance and a location override."
+      },
+      "excluded_comparisons": "Origin-generated body is compared on success. Generic 502 bodies and incidental transport fields are excluded.",
+      "open_obligations": {
+        "body_commitment": "Native header cap counts decoded CGI fields. The reference initial raw buffer includes preread body and protocol framing and affects later progressive commitment.",
+        "defaults": "Exact default sizes, raw record framing boundaries, broader inherited contexts and reload remain open."
+      }
+    }
+  },
+  "modules": {
+    "ngx_stream_access_module": {
+      "registrations": [
+        "oss/src/stream/ngx_stream_access_module.c/ngx_stream_access_module/allow/0",
+        "oss/src/stream/ngx_stream_access_module.c/ngx_stream_access_module/deny/1"
+      ],
+      "interaction_contract": {
+        "fixture": "stream-return-access-realip",
+        "scope_version": 1,
+        "required": {
+          "interactions": [
+            "allowed-proxy-return",
+            "denied-proxy-return"
+          ],
+          "observable": [
+            "allowed-proxy-return",
+            "denied-proxy-return"
+          ]
+        },
+        "applicability": {
+          "profiles": [
+            "full",
+            "network"
+          ],
+          "scope": "IPv4 loopback Stream TCP, inherited and listener-local address authorization."
+        },
+        "excluded_comparisons": "Payload and orderly EOF after trusted PROXY v1. Other transport and address families are excluded.",
+        "open_obligations": {
+          "unix_ingress": "Stream AF_UNIX ingress is outside the Cauce scope.",
+          "other_transports": "The reviewed registration proof covers IPv4 TCP. IPv6 and UDP interaction coverage remains independent."
+        }
+      }
+    },
+    "ngx_stream_return_module": {
+      "registrations": [
+        "oss/src/stream/ngx_stream_return_module.c/ngx_stream_return_module/return/0"
+      ],
+      "interaction_contract": {
+        "fixture": "stream-return-access-realip",
+        "scope_version": 1,
+        "required": {
+          "interactions": [
+            "allowed-proxy-return",
+            "denied-proxy-return"
+          ],
+          "observable": [
+            "allowed-proxy-return",
+            "denied-proxy-return"
+          ]
+        },
+        "applicability": {
+          "profiles": [
+            "full",
+            "network"
+          ],
+          "scope": "IPv4 loopback Stream TCP with static text, address expressions, and read-to-EOF observation."
+        },
+        "excluded_comparisons": "Payload and orderly EOF. Socket diagnostics, TLS and UDP remain outside this fixture.",
+        "open_obligations": {
+          "transports": "The Cauce return handler covers TCP. UDP Return remains outside scope.",
+          "expression_context": "Cauce return expressions expose a bounded connection-variable surface. General NGINX variables and expression semantics differ."
+        }
+      }
+    },
+    "ngx_http_empty_gif_module": {
+      "registrations": [
+        "oss/src/http/modules/ngx_http_empty_gif_module.c/ngx_http_empty_gif_module/empty_gif/0"
+      ],
+      "interaction_contract": {
+        "fixture": "module-empty-gif",
+        "scope_version": 1,
+        "applicability": {
+          "profiles": [
+            "full"
+          ],
+          "scope": "Local HTTP content, nested locations, access, error handling and reload."
+        },
+        "required": {
+          "valid_arguments": [
+            "inherited-non-content-policy"
+          ],
+          "defaults": [
+            "child-static"
+          ],
+          "contexts": [
+            "external-denied"
+          ],
+          "inheritance": [
+            "inherited-non-content-policy",
+            "child-static"
+          ],
+          "boundary": [
+            "address-denied"
+          ],
+          "interactions": [
+            "error-page-converts-method"
+          ],
+          "observable": [
+            "error-page-converts-method"
+          ],
+          "reload": [
+            "before-reload",
+            "new-location-after-reload"
+          ]
+        },
+        "excluded_comparisons": "Generic core error bodies and incidental transport headers are excluded. Successful representation bytes, validator, content type and length are compared exactly.",
+        "open_obligations": {}
+      }
+    },
+    "ngx_http_access_module": {
+      "registrations": [
+        "oss/src/http/modules/ngx_http_access_module.c/ngx_http_access_module/allow/0",
+        "oss/src/http/modules/ngx_http_access_module.c/ngx_http_access_module/deny/1"
+      ],
+      "interaction_contract": {
+        "fixture": "module-access-tcp",
+        "scope_version": 2,
+        "applicability": {
+          "profiles": [
+            "full"
+          ],
+          "scope": "TCP and Unix-domain HTTP/1.1, authorization subrequests and retained config reload."
+        },
+        "required": {
+          "interactions": [
+            "satisfy-any-authorized",
+            "satisfy-all-denied",
+            "child-remains-internal",
+            "unix-satisfy-any-authorized",
+            "unix-satisfy-all-denied"
+          ],
+          "observable": [
+            "server-overrides-http",
+            "http-default-denies",
+            "unix-server-overrides-http"
+          ],
+          "reload": [
+            "server-overrides-http",
+            "server-denies-after-reload",
+            "unix-server-overrides-http",
+            "unix-server-denies-after-reload"
+          ]
+        },
+        "excluded_comparisons": "Error bodies and transport headers are outside this contract.",
+        "open_obligations": {
+          "inet_allowlists": "Native route IP allowlists are mandatory even when satisfy any or allow unix: grants access. Unix peers have no IP and cannot satisfy an IP allowlist.",
+          "auth_subrequest_context": "Cauce evaluates effective access rules on authorization children. NGINX core skips its access phase for subrequests.",
+          "nested_method_scope": "Native method access policies inherit with a route policy. The NGINX core selects limit_except configuration attached to the selected location."
+        }
+      }
+    },
+    "ngx_http_headers_filter_module": {
+      "registrations": [
+        "oss/src/http/modules/ngx_http_headers_filter_module.c/ngx_http_headers_filter_module/add_header/0",
+        "oss/src/http/modules/ngx_http_headers_filter_module.c/ngx_http_headers_filter_module/add_header_inherit/1",
+        "oss/src/http/modules/ngx_http_headers_filter_module.c/ngx_http_headers_filter_module/add_trailer/2",
+        "oss/src/http/modules/ngx_http_headers_filter_module.c/ngx_http_headers_filter_module/add_trailer_inherit/3",
+        "oss/src/http/modules/ngx_http_headers_filter_module.c/ngx_http_headers_filter_module/expires/4"
+      ],
+      "interaction_contract": {
+        "fixture": "module-header-fields",
+        "scope_version": 1,
+        "required": {
+          "interactions": [
+            "combined-fields-before-reload"
+          ],
+          "observable": [
+            "combined-fields-before-reload"
+          ],
+          "reload": [
+            "combined-fields-before-reload",
+            "replace-composed-policy"
+          ]
+        },
+        "applicability": {
+          "profiles": [
+            "full"
+          ],
+          "scope": "HTTP/1.1 field composition on a local GIF, including successful reload."
+        },
+        "excluded_comparisons": "Incidental transport headers are outside the observation.",
+        "open_obligations": {
+          "qualification": "Every registration must close its remaining header ownership and context obligations."
+        }
+      }
+    },
+    "ngx_http_sub_filter_module": {
+      "registrations": [
+        "oss/src/http/modules/ngx_http_sub_filter_module.c/ngx_http_sub_filter_module/sub_filter/0",
+        "oss/src/http/modules/ngx_http_sub_filter_module.c/ngx_http_sub_filter_module/sub_filter_last_modified/1",
+        "oss/src/http/modules/ngx_http_sub_filter_module.c/ngx_http_sub_filter_module/sub_filter_once/2",
+        "oss/src/http/modules/ngx_http_sub_filter_module.c/ngx_http_sub_filter_module/sub_filter_types/3"
+      ],
+      "interaction_contract": {
+        "fixture": "module-streaming-substitution",
+        "scope_version": 1,
+        "required": {
+          "interactions": [
+            "compiled-filter-and-header"
+          ],
+          "observable": [
+            "compiled-filter-and-header"
+          ],
+          "reload": [
+            "compiled-filter-and-header",
+            "repeat-policy-after-reload"
+          ]
+        },
+        "applicability": {
+          "profiles": [
+            "full"
+          ],
+          "scope": "Local HTTP/1.1 substitution with dynamic response header and reload."
+        },
+        "excluded_comparisons": "Unrelated transport fields and native cache privacy are outside the observation.",
+        "open_obligations": {
+          "qualification": "All registration-level safety and lifecycle obligations remain active."
+        }
+      }
+    },
+    "ngx_http_auth_request_module": {
+      "registrations": [
+        "oss/src/http/modules/ngx_http_auth_request_module.c/ngx_http_auth_request_module/auth_request/0",
+        "oss/src/http/modules/ngx_http_auth_request_module.c/ngx_http_auth_request_module/auth_request_set/1"
+      ],
+      "interaction_contract": {
+        "fixture": "module-authorization",
+        "scope_version": 1,
+        "required": {
+          "interactions": [
+            "child-stays-private"
+          ],
+          "observable": [
+            "child-result-before-reload"
+          ],
+          "reload": [
+            "child-result-before-reload",
+            "deny-after-reload"
+          ]
+        },
+        "applicability": {
+          "profiles": [
+            "full"
+          ],
+          "scope": "Local auth child result, response filters and reload."
+        },
+        "excluded_comparisons": "Incidental transport and core denial response metadata.",
+        "open_obligations": {
+          "qualification": "General assignment scope, authorization child lifecycle, and native forwarding differences remain open."
+        }
+      }
+    },
+    "ngx_http_memcached_module": {
+      "registrations": [
+        "oss/src/http/modules/ngx_http_memcached_module.c/ngx_http_memcached_module/memcached_bind/0",
+        "oss/src/http/modules/ngx_http_memcached_module.c/ngx_http_memcached_module/memcached_buffer_size/1",
+        "oss/src/http/modules/ngx_http_memcached_module.c/ngx_http_memcached_module/memcached_connect_timeout/2",
+        "oss/src/http/modules/ngx_http_memcached_module.c/ngx_http_memcached_module/memcached_gzip_flag/3",
+        "oss/src/http/modules/ngx_http_memcached_module.c/ngx_http_memcached_module/memcached_next_upstream/4",
+        "oss/src/http/modules/ngx_http_memcached_module.c/ngx_http_memcached_module/memcached_next_upstream_timeout/5",
+        "oss/src/http/modules/ngx_http_memcached_module.c/ngx_http_memcached_module/memcached_next_upstream_tries/6",
+        "oss/src/http/modules/ngx_http_memcached_module.c/ngx_http_memcached_module/memcached_pass/7",
+        "oss/src/http/modules/ngx_http_memcached_module.c/ngx_http_memcached_module/memcached_read_timeout/8",
+        "oss/src/http/modules/ngx_http_memcached_module.c/ngx_http_memcached_module/memcached_send_timeout/9",
+        "oss/src/http/modules/ngx_http_memcached_module.c/ngx_http_memcached_module/memcached_socket_keepalive/10"
+      ],
+      "interaction_contract": {
+        "fixture": "module-memcached",
+        "scope_version": 1,
+        "applicability": {
+          "profiles": [
+            "full"
+          ],
+          "scope": "Pinned local Memcached 1.6.45 plus independent malformed and stalled ASCII origins."
+        },
+        "required": {
+          "interactions": [
+            "real-hit",
+            "real-head",
+            "real-miss",
+            "real-gzip",
+            "real-gzip-default-off",
+            "real-method-rejected",
+            "real-escaped-key",
+            "bind-literal",
+            "bind-off",
+            "buffer-allows-header",
+            "buffer-rejects-long-header",
+            "read-slow-passes",
+            "read-idle-times-out",
+            "retry-miss-by-policy",
+            "retry-invalid-by-policy",
+            "retry-off",
+            "retry-one-attempt",
+            "retry-two-attempts",
+            "retry-expired-window",
+            "retry-unlimited-window"
+          ],
+          "observable": [
+            "kernel-keepalive-stock-off",
+            "kernel-keepalive-explicit-on"
+          ],
+          "reload": [
+            "real-gzip-default-off",
+            "gzip-inherited-after-reload"
+          ]
+        },
+        "excluded_comparisons": "Incidental HTTP transport headers and generic error bodies.",
+        "open_obligations": {
+          "body_commitment": "Independent safety checks require complete framing before Cauce commits HTTP output.",
+          "qualification": "All eleven individual registration obligations must close for exact module qualification."
+        }
+      }
     }
   }
 }

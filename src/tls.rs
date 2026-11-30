@@ -1,7 +1,8 @@
 use crate::config::{InboundTls, TlsVersion, UpstreamProtocol, UpstreamTls};
-use anyhow::{bail, Context, Result};
+use anyhow::{bail, ensure, Context, Result};
 use rustls::{
     client::Resumption,
+    crypto::CryptoProvider,
     pki_types::{pem::PemObject, CertificateDer, PrivateKeyDer},
     server::{
         ClientHello, NoServerSessionStorage, ResolvesServerCert, ResolvesServerCertUsingSni,
@@ -67,6 +68,48 @@ fn versions(config: Option<&[TlsVersion]>) -> &[&'static SupportedProtocolVersio
     }
 }
 
+fn cipher_provider(
+    configured: &[String],
+    versions: &[&SupportedProtocolVersion],
+) -> Result<Arc<CryptoProvider>> {
+    let mut provider = CryptoProvider::get_default()
+        .map_or_else(rustls::crypto::ring::default_provider, |provider| {
+            (**provider).clone()
+        });
+    let mut suites = Vec::new();
+    for name in configured {
+        let suite = provider
+            .cipher_suites
+            .iter()
+            .copied()
+            .find(|suite| {
+                suite.suite().as_str().is_some_and(|supported| {
+                    if let Some(suffix) = supported.strip_prefix("TLS13_") {
+                        name.strip_prefix("TLS_") == Some(suffix)
+                    } else {
+                        name == supported
+                    }
+                })
+            })
+            .with_context(|| format!("unsupported TLS cipher suite {name:?}"))?;
+        ensure!(
+            !suites
+                .iter()
+                .any(|selected: &rustls::SupportedCipherSuite| selected.suite() == suite.suite()),
+            "duplicate TLS cipher suite {name:?}"
+        );
+        suites.push(suite);
+    }
+    ensure!(
+        versions
+            .iter()
+            .all(|version| suites.iter().any(|suite| suite.version() == *version)),
+        "TLS cipher suites must cover every enabled TLS version"
+    );
+    provider.cipher_suites = suites;
+    Ok(Arc::new(provider))
+}
+
 #[derive(Debug)]
 struct SniDefault {
     named: ResolvesServerCertUsingSni,
@@ -115,11 +158,13 @@ pub fn load_server(
     .map(|server| Some(Arc::new(server)))
 }
 
-pub(crate) fn load_raw_server(config: &InboundTls) -> Result<Arc<ServerConfig>> {
+pub(crate) fn load_raw_server(config: &InboundTls, alpn: &[String]) -> Result<Arc<ServerConfig>> {
     build_server(
         config,
         versions(config.versions.as_deref()),
-        Vec::new(),
+        alpn.iter()
+            .map(|protocol| protocol.as_bytes().to_vec())
+            .collect(),
         None,
     )
     .map(Arc::new)
@@ -140,10 +185,20 @@ fn build_server(
 ) -> Result<ServerConfig> {
     let certs = cert_chain(&config.cert_file).context("default inbound TLS certificate")?;
     let key = private_key(&config.key_file).context("default inbound TLS private key")?;
-    let builder = ServerConfig::builder_with_protocol_versions(versions);
+    let builder = if let Some(suites) = &config.cipher_suites {
+        ServerConfig::builder_with_provider(cipher_provider(suites, versions)?)
+            .with_protocol_versions(versions)?
+    } else {
+        ServerConfig::builder_with_protocol_versions(versions)
+    };
     let builder = if let Some(ca) = &config.client_ca_file {
         let roots = trust_roots(ca).context("inbound client CA bundle")?;
-        builder.with_client_cert_verifier(WebPkiClientVerifier::builder(Arc::new(roots)).build()?)
+        let verifier = WebPkiClientVerifier::builder_with_provider(
+            Arc::new(roots),
+            builder.crypto_provider().clone(),
+        )
+        .build()?;
+        builder.with_client_cert_verifier(verifier)
     } else {
         builder.with_no_client_auth()
     };
@@ -183,23 +238,34 @@ fn build_server(
 
 pub fn load_client(config: &UpstreamTls, protocol: UpstreamProtocol) -> Result<Arc<ClientConfig>> {
     let mut client = build_client(config)?;
-    client.alpn_protocols = vec![match protocol {
-        UpstreamProtocol::Http1 => b"http/1.1".to_vec(),
-        UpstreamProtocol::Http2 => b"h2".to_vec(),
-        _ => anyhow::bail!("application TLS is unavailable"),
-    }];
+    match protocol {
+        UpstreamProtocol::Http1 => client.alpn_protocols.push(b"http/1.1".to_vec()),
+        UpstreamProtocol::Http2 => client.alpn_protocols.push(b"h2".to_vec()),
+        UpstreamProtocol::Uwsgi => {}
+        _ => anyhow::bail!("TLS is unavailable for this application protocol"),
+    }
     Ok(Arc::new(client))
 }
 
-pub(crate) fn load_raw_client(config: &UpstreamTls) -> Result<Arc<ClientConfig>> {
-    build_client(config).map(Arc::new)
+pub(crate) fn load_raw_client(config: &UpstreamTls, alpn: &[String]) -> Result<Arc<ClientConfig>> {
+    let mut client = build_client(config)?;
+    client.alpn_protocols = alpn
+        .iter()
+        .map(|protocol| protocol.as_bytes().to_vec())
+        .collect();
+    Ok(Arc::new(client))
 }
 
 fn build_client(config: &UpstreamTls) -> Result<ClientConfig> {
     let roots = trust_roots(&config.ca_file).context("upstream CA bundle")?;
-    let builder =
-        ClientConfig::builder_with_protocol_versions(versions(config.versions.as_deref()))
-            .with_root_certificates(roots);
+    let versions = versions(config.versions.as_deref());
+    let builder = if let Some(suites) = &config.cipher_suites {
+        ClientConfig::builder_with_provider(cipher_provider(suites, versions)?)
+            .with_protocol_versions(versions)?
+    } else {
+        ClientConfig::builder_with_protocol_versions(versions)
+    }
+    .with_root_certificates(roots);
     let mut client = if let Some(files) = &config.client_certificate {
         let certs = cert_chain(&files.cert_file).context("upstream client certificate")?;
         let key = private_key(&files.key_file).context("upstream client private key")?;

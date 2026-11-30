@@ -4,6 +4,15 @@
 #[allow(dead_code)]
 mod transport;
 
+// The isolated observer target includes the transport module without the
+// gateway policy compiler. It never exercises the upstream socket wrapper.
+#[allow(dead_code)]
+mod upstream_policy {
+    pub fn idle_error(reason: &'static str) -> std::io::Error {
+        std::io::Error::new(std::io::ErrorKind::TimedOut, reason)
+    }
+}
+
 use libfuzzer_sys::fuzz_target;
 
 fn frame(kind: u8, flags: u8, stream: u32, payload: &[u8], declared_len: usize) -> Vec<u8> {

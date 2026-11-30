@@ -1,7 +1,11 @@
 //! Immutable host and path indexes compiled once per validated configuration.
-use crate::config::{PathMatch, Route};
+use crate::{
+    config::{PathMatch, Route},
+    pcre,
+};
 use anyhow::{ensure, Result};
 use regex::bytes::{Regex, RegexBuilder};
+use serde::{Deserialize, Serialize};
 use std::collections::{btree_map::Entry, BTreeMap, HashMap};
 
 const REGEXES_PER_HOST: usize = 16;
@@ -16,6 +20,7 @@ pub struct Routes {
     )]
     named: Option<Box<HashMap<String, HashMap<String, usize>>>>,
     hosts: HashMap<String, Host>,
+    regex_hosts: Box<[ServerName]>,
     #[expect(
         clippy::box_collection,
         reason = "one pointer when nested routing is unused"
@@ -26,6 +31,51 @@ pub struct Routes {
         reason = "keep the optional index one pointer wide"
     )]
     wildcards: Option<Box<HashMap<String, WildcardHosts>>>,
+}
+
+#[derive(Clone, Debug, PartialEq, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct ServerNameSpec {
+    host: String,
+    pattern: String,
+    #[serde(default)]
+    insensitive: bool,
+}
+
+pub(crate) struct ServerName {
+    host: Box<str>,
+    pattern: pcre::Pattern,
+}
+
+impl ServerName {
+    pub(crate) fn compile(specs: &[ServerNameSpec], routes: &[Route]) -> Result<Vec<Self>> {
+        ensure!(specs.len() <= 16, "too many regex server names");
+        let mut known = std::collections::HashSet::new();
+        specs
+            .iter()
+            .map(|entry| {
+                ensure!(
+                    routes
+                        .iter()
+                        .any(|route| route.host == entry.host && !route.host.contains('*')),
+                    "regex server name requires a declared exact route host"
+                );
+                ensure!(
+                    known.insert((&entry.pattern, entry.insensitive)),
+                    "duplicate regex server name"
+                );
+                Ok(Self {
+                    host: entry.host.as_str().into(),
+                    pattern: pcre::Pattern::compile(&entry.pattern, entry.insensitive)
+                        .map_err(anyhow::Error::msg)?,
+                })
+            })
+            .collect()
+    }
+
+    pub(crate) fn names(&self) -> impl Iterator<Item = &str> {
+        self.pattern.names()
+    }
 }
 
 #[derive(Default)]
@@ -46,7 +96,17 @@ struct Host {
         clippy::box_collection,
         reason = "avoid a vector in every literal-only host"
     )]
-    regexes: Option<Box<Vec<(Regex, usize)>>>,
+    regexes: Option<Box<Vec<(LocationRegex, usize)>>>,
+}
+
+enum LocationRegex {
+    Rust(Regex),
+    Pcre(pcre::Pattern),
+}
+
+pub(crate) struct Selection<'a> {
+    pub route: &'a Route,
+    pub captures: Option<pcre::Captures>,
 }
 
 pub(crate) struct Wildcard<'a> {
@@ -61,7 +121,7 @@ fn authority_parts(authority: &str) -> (&str, &str) {
         .map_or((authority, ""), |index| authority.split_at(index))
 }
 
-fn dns_name(name: &str) -> bool {
+pub(crate) fn dns_name(name: &str) -> bool {
     name.len() <= 253
         && name.split('.').all(|label| {
             !label.is_empty()
@@ -125,7 +185,15 @@ fn path_boundary(prefix: &[u8], suffix: &[u8]) -> bool {
 }
 
 impl Routes {
+    #[cfg(test)]
     pub fn compile(routes: &[Route]) -> Result<Self> {
+        Self::compile_with_names(routes, Vec::new())
+    }
+
+    pub(crate) fn compile_with_names(
+        routes: &[Route],
+        regex_hosts: Vec<ServerName>,
+    ) -> Result<Self> {
         let mut hosts = HashMap::<String, Host>::new();
         let mut wildcards = None;
         let mut named: Option<Box<HashMap<String, HashMap<String, usize>>>> = None;
@@ -135,7 +203,7 @@ impl Routes {
             .then(|| location_parents(routes))
             .transpose()?;
         let single = matches!(routes, [route]
-            if parents.is_none() && route.path_match == PathMatch::Prefix && !route.host.contains('*'));
+            if regex_hosts.is_empty() && parents.is_none() && route.path_match == PathMatch::Prefix && !route.host.contains('*'));
         let mut nested = parents
             .as_ref()
             .map(|_| Box::<HashMap<usize, Host>>::default());
@@ -191,16 +259,27 @@ impl Routes {
                             .path_pattern
                             .as_deref()
                             .expect("validated regex pattern");
-                        let regex = RegexBuilder::new(pattern)
-                            .unicode(false)
-                            .case_insensitive(route.path_match == PathMatch::RegexInsensitive)
-                            .nest_limit(32)
-                            .size_limit(128 * 1024)
-                            .dfa_size_limit(64 * 1024)
-                            .build()
-                            .map_err(|_| {
-                                anyhow::anyhow!("invalid or oversized regex on route {}", route.id)
-                            })?;
+                        let regex = if let Some(pcre) = &route.pcre {
+                            LocationRegex::Pcre(pcre.clone())
+                        } else {
+                            LocationRegex::Rust(
+                                RegexBuilder::new(pattern)
+                                    .unicode(false)
+                                    .case_insensitive(
+                                        route.path_match == PathMatch::RegexInsensitive,
+                                    )
+                                    .nest_limit(32)
+                                    .size_limit(128 * 1024)
+                                    .dfa_size_limit(64 * 1024)
+                                    .build()
+                                    .map_err(|_| {
+                                        anyhow::anyhow!(
+                                            "invalid or oversized regex on route {}",
+                                            route.id
+                                        )
+                                    })?,
+                            )
+                        };
                         regexes.push((regex, id));
                         *host_count += 1;
                         regex_count += 1;
@@ -223,15 +302,25 @@ impl Routes {
             single,
             named,
             hosts,
+            regex_hosts: regex_hosts.into_boxed_slice(),
             wildcards,
             nested,
         };
         for route in routes {
-            if let Some(name) = route
+            let action = route
                 .action
                 .as_deref()
-                .and_then(crate::actions::Action::named)
-            {
+                .and_then(crate::actions::Action::named);
+            let pages = route
+                .http_policy
+                .error_pages
+                .iter()
+                .flat_map(crate::execution::ErrorPages::named);
+            let terminal = route
+                .content
+                .as_deref()
+                .and_then(crate::content::Handler::named_terminal);
+            for name in action.into_iter().chain(pages).chain(terminal) {
                 ensure!(
                     compiled.named(routes, &route.host, name).is_some(),
                     "unknown named location on route {}",
@@ -247,19 +336,35 @@ impl Routes {
         routes.get(*index)
     }
 
+    #[cfg(test)]
     pub fn find<'a>(&self, routes: &'a [Route], host: &str, path: &str) -> Option<&'a Route> {
+        self.select(routes, host, path, &mut pcre::Budget::default())
+            .unwrap()
+            .map(|found| found.route)
+    }
+
+    pub(crate) fn select<'a>(
+        &self,
+        routes: &'a [Route],
+        host: &str,
+        path: &str,
+        budget: &mut pcre::Budget,
+    ) -> Result<Option<Selection<'a>>, pcre::MatchError> {
         if self.single {
             let route = &routes[0];
             let prefix = route.path_prefix.as_bytes();
-            return (route.host == host
+            return Ok((route.host == host
                 && path
                     .as_bytes()
                     .strip_prefix(prefix)
                     .is_some_and(|rest| path_boundary(prefix, rest)))
-            .then_some(route);
+            .then_some(Selection {
+                route,
+                captures: None,
+            }));
         }
 
-        let host = self.hosts.get(host).or_else(|| {
+        let named_host = self.hosts.get(host).or_else(|| {
             let wildcards = self.wildcards.as_ref()?;
             let (name, port) = authority_parts(host);
             let group = wildcards.get(port)?;
@@ -272,10 +377,39 @@ impl Routes {
                     name.rmatch_indices('.')
                         .find_map(|(index, _)| group.prefixes.get(&name[..index]))
                 })
-        })?;
-        host.lookup(path, self.nested.as_deref())
-            .id()
-            .map(|id| &routes[id])
+        });
+        let mut server_capture = None;
+        let host = if let Some(host) = named_host {
+            host
+        } else if !self.regex_hosts.is_empty() {
+            let subject = authority_parts(host).0;
+            let mut selected = None;
+            for entry in &self.regex_hosts {
+                if let Some(captures) = entry.pattern.matches(subject.as_bytes(), budget)? {
+                    selected = self.hosts.get(entry.host.as_ref());
+                    server_capture = Some(captures.bind(subject.as_bytes()));
+                    break;
+                }
+            }
+            let Some(host) = selected else {
+                return Ok(None);
+            };
+            host
+        } else {
+            return Ok(None);
+        };
+        let found = host.lookup(path, self.nested.as_deref(), budget)?;
+        Ok(match found {
+            LocationMatch::None => None,
+            LocationMatch::Prefix(id) => Some(Selection {
+                route: &routes[id],
+                captures: server_capture,
+            }),
+            LocationMatch::Final(id, captures) => Some(Selection {
+                route: &routes[id],
+                captures: captures.or(server_capture),
+            }),
+        })
     }
 }
 
@@ -342,53 +476,63 @@ pub(crate) fn location_parents(routes: &[Route]) -> Result<Vec<Option<usize>>> {
     Ok(parents)
 }
 
-#[derive(Clone, Copy)]
 enum LocationMatch {
     None,
     Prefix(usize),
-    Final(usize),
-}
-
-impl LocationMatch {
-    fn id(self) -> Option<usize> {
-        match self {
-            Self::None => None,
-            Self::Prefix(id) | Self::Final(id) => Some(id),
-        }
-    }
+    Final(usize, Option<pcre::Captures>),
 }
 
 impl Host {
-    fn lookup(&self, path: &str, nested: Option<&HashMap<usize, Self>>) -> LocationMatch {
+    fn lookup(
+        &self,
+        path: &str,
+        nested: Option<&HashMap<usize, Self>>,
+        budget: &mut pcre::Budget,
+    ) -> Result<LocationMatch, pcre::MatchError> {
         if let Some(&id) = self.exact.as_ref().and_then(|index| index.get(path)) {
-            return LocationMatch::Final(id);
+            return Ok(LocationMatch::Final(id, None));
         }
         let matched = self.longest_prefix(path.as_bytes());
         let mut fallback = LocationMatch::None;
         if let Some(prefix) = matched {
             fallback = LocationMatch::Prefix(prefix.id);
             if let Some(children) = nested.and_then(|levels| levels.get(&prefix.id)) {
-                match children.lookup(path, nested) {
+                match children.lookup(path, nested, budget)? {
                     LocationMatch::None => (),
                     result @ LocationMatch::Prefix(_) => fallback = result,
-                    result @ LocationMatch::Final(_) => return result,
+                    result @ LocationMatch::Final(..) => return Ok(result),
                 }
             }
         }
         if !matched.is_some_and(|prefix| prefix.mode == PrefixMode::SkipRegex) {
-            if let Some((_, id)) = self.regexes.as_deref().and_then(|regexes| {
-                regexes
-                    .iter()
-                    .find(|(regex, _)| regex.is_match(path.as_bytes()))
-            }) {
-                let selected = nested
-                    .and_then(|levels| levels.get(id))
-                    .and_then(|children| children.lookup(path, nested).id())
-                    .unwrap_or(*id);
-                return LocationMatch::Final(selected);
+            if let Some(regexes) = &self.regexes {
+                for (regex, id) in regexes.iter() {
+                    let captures = match regex {
+                        LocationRegex::Rust(regex) if regex.is_match(path.as_bytes()) => None,
+                        LocationRegex::Rust(_) => continue,
+                        LocationRegex::Pcre(regex) => {
+                            match regex.matches(path.as_bytes(), budget)? {
+                                Some(captures) => Some(captures),
+                                None => continue,
+                            }
+                        }
+                    };
+                    if let Some(children) = nested.and_then(|levels| levels.get(id)) {
+                        match children.lookup(path, nested, budget)? {
+                            LocationMatch::Final(selected, inner) => {
+                                return Ok(LocationMatch::Final(selected, inner.or(captures)))
+                            }
+                            LocationMatch::Prefix(selected) => {
+                                return Ok(LocationMatch::Final(selected, captures))
+                            }
+                            LocationMatch::None => {}
+                        }
+                    }
+                    return Ok(LocationMatch::Final(*id, captures));
+                }
             }
         }
-        fallback
+        Ok(fallback)
     }
 
     fn longest_prefix(&self, path: &[u8]) -> Option<Prefix> {
@@ -463,8 +607,12 @@ mod tests {
             host: host.into(),
             parent: None,
             internal: None,
+            http_policy: Default::default(),
+            upstream_policy: None,
             path_prefix: path.into(),
             path_match: PathMatch::Prefix,
+            regex_engine: Default::default(),
+            pcre: None,
             path_pattern: None,
             headers: None,
             action: None,
@@ -472,6 +620,8 @@ mod tests {
             compression: None,
             cache: None,
             application: None,
+            memcached_key: None,
+            memcached: None,
             connect_retry: None,
             allow_clients: None,
             rate_zone: None,

@@ -1,102 +1,79 @@
 # Semantic architecture
 
-## Configuration and execution
+## HTTP configuration compiler
 
-`Config::load` reads YAML or TOML and compiles a candidate away from
-request workers. `location_parents` validates the host, bounded depth
-and ancestry. `merge_location` now visits each location once in
-parent-first order, including when declarations are out of order.
-The merge distinguishes absence from explicit values. An empty
-response-addition list replaces inherited additions. An explicit
-`internal: false` disables a native inherited restriction. Header
-edits, additions, CIDRs, rate zones and route entry each retain their
-own merge behavior. Compilation validates the effective values before
-publishing the immutable generation.
+`Config::load` reads bounded YAML or TOML and hands a declared configuration to the compiler on a blocking preparation thread. `DeclaredConfig` resolves HTTP policies, server policies keyed by the configured authority and a validated parent-first location tree. `EffectiveConfig` holds the result of those merges. `CompiledConfig` pairs validated effective values with route, expression and policy indexes. Startup and SIGHUP use the same compiler. Reload prepares the whole candidate before the published generation changes.
 
-An external request selects a route and passes its entry guard before
-location actions run. The guard returns 404 for `internal: true`.
-Only the server's existing typed rewrite and named-routing actions can
-enter a guarded location after this step. Client-provided forwarding or
-identity headers never grant internal entry. The same finite redirect
-budget applies. The final route continues to apply access, admission,
-content, filtering and telemetry through the existing shared pipeline.
+Response additions inherit by default, replace on a local declaration, and support explicit off and append modes. The append order is local entries followed by inherited entries. The merge mode itself inherits. An explicit empty list clears inherited additions in replace mode. A native `default_type: default` resets the media type to the content handler's native fallback. Other explicit media types override the nearest value and remain subordinate to a handler's explicit type or known extension. `internal: false` disables an inherited native flag. Legacy allowlists, rate zones, header edits and new ordered access policies retain their own merge rules.
 
-HTTP, server-wide and protocol scope rules still need separate
-implementations. Inheritance of proxy, TLS, logging and Stream/mail
-configuration is outside this location compiler.
+An explicit `index` list replaces its inherited list. Autoindex settings
+merge field by field, and random index selection can be set at location
+scope. Addition keeps its existing replacement mode and supports opt-in
+field inheritance, including an independent reset at either insertion
+point. The compiler resolves these options before request dispatch.
 
-## Compiled expressions
+`cauce explain CONFIG` emits validated route policy origins and counts. It omits expression sources, header values, media types, credentials and key paths. Request workers use only the resolved generation.
 
-Direct content accepts `body_expression` independently of literal
-`body`. The program supports `$host`, `$uri`, `$request_method`,
-`$args`, `$scheme`, `$remote_addr`, `$request_id` and `$$`.
-The compiler uses typed identifiers, up to 64 operations, a 4 KiB
-source limit and a 16 KiB output limit. Undefined and out-of-phase
-variables reject the candidate. The literal path retains its existing
-prebuilt bytes. The evaluator reads the request values on demand and
-observes the current URI and arguments after a rewrite.
+## Expression evaluation and maps
 
-The first consumer is direct response bodies. User-defined variables,
-maps, named captures, upstream and response variables, and
-header interpolation still require their own lifetime and publication
-rules. The expression compiler accepts bare variable names. YAML's
-existing whole-value environment references remain separate.
-The migration preview accepts a narrower set of bare variables in
-`return 200` bodies. It keeps its manual review status because NGINX
-and Cauce can derive different URI values before evaluation.
+Numeric variable identifiers refer to built-ins and immutable user definitions. The compiler checks variable availability by phase and rejects dependency cycles or depth above twelve. Programs support bare and braced variables. Whole-value uppercase environment references retain YAML behavior in expression fields. Literal-only programs keep prebuilt bytes. A request constructs an evaluation context when a selected consumer needs dynamic evaluation. Computed user values are memoized for the current input and dependent volatile values are recomputed. A location rewrite or named transition installs a fresh capture binding and discards the previous evaluation context.
+
+`$request_uri` provides the original admitted request target. `$uri` is the current admitted path and `$args` is its current query. Cauce rejects selected ambiguous paths before routing and preserves its own URI admission rules. `$authority`, `$host`, `$server_name`, `$socket_peer` and `$remote_addr` expose their separate inputs. The current consumers are direct bodies, origin-relative redirect and rewrite targets, and validated response additions. The phase model reserves upstream and response variables. Those later-phase consumers and invalidation across upstream attempts remain open.
+
+Before regex search, maps look up case-insensitive exact strings, the longest leading wildcard and then the longest trailing wildcard. Ordered regex entries can populate the active expression capture binding. If a regex result has no requested capture the value is empty. Values are evaluated lazily. Dynamic work is limited to 512 expression operations, 65,536 aggregate produced bytes and 16,384 bytes per expression. The PCRE2 budget is shared with route selection.
+
+## PCRE2 interpreter
+
+The gateway builds the pinned PCRE2 10.49 eight-bit interpreter from vendored sources. Existing regex locations use Rust regex by default. A location selects PCRE2 with `regex_engine: pcre2`. Regex server names and explicit regex map entries use PCRE2. Literal indexes retain priority and stay outside the interpreter.
+
+The bridge bounds patterns to 256 source bytes, 32 KiB of compiled code and sixteen groups. It bounds subjects to 8 KiB, and each request can submit 64 candidates and 64 KiB of candidate input. The interpreter uses automatic callouts with a shared 16,384-step allowance, an 8,192 match limit, depth 96 and 128 KiB of backtracking heap per candidate. Compiled code is immutable. Each call has private match data and copies capture offsets into bounded storage. The interpreter runs without JIT and rejects inline UTF and UCP mode. A route match error stops selection and returns an error response. [PCRE2 API and limits](https://www.pcre.org/current/doc/html/pcre2api.html).
+
+## HTTP execution and upstreams
+
+A declared exact server can run a server rewrite before selecting its first location. A typed transition subsequently admits internal or named entry. Location transitions share a ten-hop limit. External entry checks the selected route before its rewrite. Request headers supply no authority to create a typed transition.
+
+Redirects use the route's response headers and local response completion. ACME HTTP-01 keeps its own response and cache policy while sharing request identity, telemetry and permit ownership. WebSocket upgrades retain their distinct lifecycle. General subrequests and terminal `error_page` and `try_files` transitions remain open.
+
+Access evaluates ordered IP rules against the trusted resolved client identity. Native method-specific rules replace the base list for their exact method. A location `limit_except` policy can select an alternate list for other methods. Existing allowlists remain additional requirements. Basic authentication and bounded authorization subrequests participate in native `satisfy` composition. [Authorization assignments](AUTHENTICATION.md)
+
+HTTP, server and location declarations compile to a per-route upstream policy. Individual fields inherit independently. Pool acquisition, DNS, connection, TLS, request, header and idle limits are distinct. Application gateways time wire progress within their own framing. HTTP body adapters time frame progress. Opt-in shared buffering captures bodies through process-wide quotas and anonymous files. The request path invokes response-phase expressions after selecting the response. [Source-derived upstream policy inventory](../compatibility/upstream-policy-families.json).
+
+## Compatibility evidence
+
+The registry separates the fixed inventory, implementation mapping and evidence scope. The scalar generator recognizes pinned setters and literal merge defaults by their source fields and lines. Its generated cases describe parser obligations. Selector-based graph edges remain dependency hypotheses.
+
+Live qualification independently builds both engines and verifies exact artifact identities, harness inputs and declared cases. Modules require a separate interaction contract and accounting for the complete registration set. [Proof integrity](COMPATIBILITY-PROOF-INTEGRITY.md), [generated scalar contracts](../compatibility/reviewed-scalar-contracts.jsonl), [dependency graph](../compatibility/semantic-dependency-graph.json).
+
+This example shows the fields under `proxy`. Routes retain their existing listener and resource settings.
 
 ```yaml
+http_policy:
+  response_add_inherit: merge
+  response_add:
+    - name: X-Region
+      value_expression: "${region}"
+maps:
+  region:
+    source: "$host"
+    hostnames: true
+    default: unknown
+    entries:
+      - key: ".eu.example.test"
+        value: eu
+server_policies:
+  api.eu.example.test:
+    default_type: application/json
 routes:
-  - id: private
-    host: example.test
-    path_prefix: /private
-    internal: true
+  - id: status
+    host: api.eu.example.test
+    path_match: exact
+    path_prefix: /status
     content:
       type: direct
       status: 200
-      body_expression: "$request_method $uri"
-  - id: entry
-    host: example.test
-    path_prefix: /entry
-    action:
-      kind: rewrite
-      target: /private
+      body_expression: '{"region":"${region}","path":"${uri}"}'
 ```
 
-## Proof and dependency graph
+## Terminal navigation and authorization values
 
-`scripts/nginx-semantic-graph.py` derives a dependency graph from
-the fixed registry and `compatibility/semantic-foundations.json`.
-Group impact is an estimate of registrations that depend on a shared
-component. Multiple groups can own the same dependency. Counts are
-neither additive nor evidence of implementation.
-The graph puts configuration ahead of other groups with 717 OSS
-registrations assigned through direct and transitive dependencies.
-Variables, regex and execution phases have 343, 325 and 322 potential
-dependents respectively.
-
-`scripts/nginx-compatibility.py manifest REGISTRATION` returns
-source context, current assessment and evidence. Unreviewed entries
-return explicit pending obligations. Reviewed contracts in
-`compatibility/verification-manifests.json` specify concrete cases.
-The `test --registration REGISTRATION --source COMMIT` mode captures
-raw and normalized outcomes from both engines, generated configs,
-binary digests and the committed fixture and harness identities.
-`scripts/nginx-gap-audit.py` checks these identities and the named
-positive, negative and lifecycle obligations before accepting a
-promotion. A whole-module promotion requires separate proof.
-
-## PCRE2 evaluation
-
-The current paths use bounded byte-oriented Rust regex and leave
-literal and prefix lookups unchanged. The PCRE2 Rust wrapper offers
-compiled byte patterns and JIT control. PCRE2 supports interpreter
-match, depth and heap limits. A compatibility implementation still
-needs per-request work across candidates, explicit rejection on engine
-errors, capture provenance through rewrites, and cross-target
-packaging. PCRE2 has no active dataplane path in this checkpoint.
-[Rust wrapper](https://docs.rs/pcre2/0.2.11/pcre2/bytes/struct.RegexBuilder.html)
-[PCRE2 resource controls](https://www.pcre.org/current/doc/html/pcre2pattern.html).
-
-[Source audit](MILESTONE-10-SOURCE-AUDIT.md)
-[Machine-readable graph](../compatibility/semantic-dependency-graph.json).
+The request driver handles its next typed location without entering a nested driver call. The initial URI remains available as `$request_uri`, while route selection and caching use the effective URI. Destination changes recreate captures and location policies. Authorization assignments introduce a post-access phase. Static candidate expressions, direct content and upstream header expressions can read those values. Rewrite expressions cannot read a value produced by a later authorization child. [Execution engine](HTTP-EXECUTION-ENGINE.md) [Authentication](AUTHENTICATION.md)

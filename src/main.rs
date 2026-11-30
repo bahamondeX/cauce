@@ -1,35 +1,52 @@
+mod access;
 #[cfg(feature = "acme")]
 mod acme;
 mod acme_config;
+#[cfg(feature = "acme")]
+mod acme_dns;
 mod actions;
+mod addition;
 mod admission;
 mod application;
+mod authentication;
 mod balance;
 mod body;
 mod cache;
 mod capabilities;
 mod compression;
 mod config;
+mod config_compiler;
 mod content;
 mod diagnostics;
 mod dns;
+mod execution;
 mod expression;
 mod headers;
 mod health;
 mod http3;
 mod http_tcp;
+mod http_unix;
 mod identity;
 mod listeners;
 mod mail;
+mod memcached;
+mod pcre;
 mod pool;
 mod proxy;
+mod representation;
 mod resilience;
+mod response_fields;
 mod routing;
+mod ssi;
 mod static_files;
 mod stream;
+mod subrequest;
+mod substitution;
 mod telemetry;
 mod tls;
 mod transport;
+mod upstream_buffer;
+mod upstream_policy;
 mod websocket;
 
 use anyhow::{Context, Result};
@@ -84,8 +101,9 @@ async fn run() -> Result<()> {
             .unwrap_or("examples/cauce.yaml"),
     );
     let strategy = PoolStrategy::from_environment()?;
-    let (config, routes) = Config::load(&path).await?;
-    let config = Arc::new(config);
+    let compiled = Config::load(&path, explain).await?;
+    let routes = compiled.routes;
+    let config = Arc::new(compiled.effective);
     #[cfg(feature = "acme")]
     let acme = match (check, config.acme.clone()) {
         (false, Some(settings)) => Some(acme::Runtime::prepare(settings).await?),
@@ -107,19 +125,15 @@ async fn run() -> Result<()> {
     #[cfg(feature = "quic")]
     let quic_config = http3::prepare(&config, managed.clone()).await?;
     let resolver = config.dns.as_ref().map(dns::Resolver::new).transpose()?;
-    let mail = if cfg!(feature = "mail") {
-        mail::prepare(&config.mail, resolver.clone()).await?
-    } else {
-        Vec::new()
-    };
-    let stream_tls = if cfg!(feature = "stream") {
-        stream::prepare_tls(config.stream.as_deref()).await?
-    } else {
-        stream::TlsMaterial::default()
-    };
+    let network =
+        listeners::Prepared::prepare(None, &config, &[], resolver.clone(), !check, None).await?;
     if check {
         if explain {
-            println!("{}", capabilities::explain(&config));
+            let mut details = capabilities::explain(&config);
+            details["http_policy"] = compiled
+                .explanation
+                .expect("requested configuration explanation");
+            println!("{details}");
         } else {
             println!("configuration valid");
         }
@@ -137,25 +151,16 @@ async fn run() -> Result<()> {
         bound.listen(1024)?;
         extra_listeners.push(TcpListener::from_std(bound.into())?);
     }
+    let mut unix_paths = Vec::with_capacity(config.unix_listeners.len());
+    let mut unix_listeners = Vec::with_capacity(config.unix_listeners.len());
+    for settings in &config.unix_listeners {
+        let (path, listener) = http_unix::BoundPath::bind(settings)?;
+        unix_paths.push(path);
+        unix_listeners.push(listener);
+    }
     let admin_listener = TcpListener::bind(config.admin)
         .await
         .context("admin listener")?;
-    let stream_bindings = if cfg!(feature = "stream") {
-        config
-            .stream
-            .as_ref()
-            .map(|spec| stream::Listeners::bind((**spec).clone(), resolver.clone(), stream_tls))
-            .transpose()?
-    } else {
-        None
-    };
-    let mail = mail
-        .into_iter()
-        .map(|runtime| {
-            let listener = runtime.bind()?;
-            Ok((runtime, listener))
-        })
-        .collect::<Result<Vec<_>>>()?;
     #[cfg(feature = "quic")]
     let endpoint = quic_config
         .map(|quic| http3::bind(config.http3.as_deref().unwrap(), quic))
@@ -183,6 +188,11 @@ async fn run() -> Result<()> {
         .await??
     };
     let state = Arc::new(State {
+        subrequests: Arc::new(Semaphore::new(config.limits.requests.min(64))),
+        subrequest_captures: Arc::new(Semaphore::new(subrequest::CAPTURE_POOL_BYTES)),
+        mirrors: crate::subrequest::Background::new(),
+        password_checks: Arc::new(Semaphore::new(8)),
+        upstream_buffers: upstream_buffer::Quotas::new(config.upstream_storage.as_ref()),
         rate_zones: config
             .rate_zones
             .iter()
@@ -213,23 +223,23 @@ async fn run() -> Result<()> {
     let mut interrupt = signal(SignalKind::interrupt())?;
     let (shutdown_tx, shutdown_rx) = watch::channel(false);
     let (generation_tx, generation_rx) = watch::channel(1);
-    let maintenance = (listener.is_some() || config.http3.is_some() || !extra_listeners.is_empty())
-        .then(|| tokio::spawn(maintain_pool(state.pool.clone(), generation_rx)));
+    let maintenance = (listener.is_some()
+        || config.http3.is_some()
+        || !extra_listeners.is_empty()
+        || !unix_listeners.is_empty())
+    .then(|| tokio::spawn(maintain_pool(state.pool.clone(), generation_rx)));
     let mut tasks = JoinSet::new();
     let mut listener_supervisor = listeners::Supervisor::default();
     let mut stream = JoinSet::new();
-    listeners::start(
-        stream_bindings,
-        mail,
-        &mut listener_supervisor,
-        &mut stream,
-        &state.logger.metrics,
-    );
-    let web = http_tcp::Runtime {
+    network.publish(&mut listener_supervisor, &mut stream, &state.logger.metrics);
+    let web = Arc::new(http_tcp::Runtime {
         config: config.clone(),
         state: state.clone(),
         alt_svc,
-    };
+    });
+    for listener in unix_listeners {
+        stream.spawn(http_unix::serve(web.clone(), listener, shutdown_rx.clone()));
+    }
     let explicit = if extra_listeners.is_empty() {
         None
     } else {
@@ -260,7 +270,7 @@ async fn run() -> Result<()> {
         ));
     }
     #[cfg(feature = "acme")]
-    let acme_task = acme.map(|runtime| tokio::spawn(runtime.serve()));
+    let acme_task = acme.map(|runtime| tokio::spawn(runtime.serve(shutdown_rx.clone())));
     let mut stream_failure = Ok(());
     let mut reload = JoinSet::new();
     eprintln!(
@@ -293,11 +303,16 @@ async fn run() -> Result<()> {
             _ = tasks.join_next(), if !tasks.is_empty() => {},
             _ = hup.recv(), if reload.is_empty() => {
                 let baseline = state.generation.read().unwrap().clone();
-                reload.spawn(prepare_reload(path.clone(), baseline, strategy, resolver.clone(), managed.clone(), listener_supervisor.draining_keys()));
+                reload.spawn(prepare_reload(path.clone(), baseline, strategy, resolver.clone(), managed.clone(), listener_supervisor.draining_keys(), listener_supervisor.limit_zones()));
             },
             prepared = reload.join_next(), if !reload.is_empty() => {
                 match prepared {
                     Some(Ok(Ok(Prepared { generation: next, legacy_tls, explicit_tls, network, #[cfg(feature = "quic")] quic }))) => {
+                        if let Err(error) = unix_paths.iter().try_for_each(http_unix::BoundPath::verify) {
+                            eprintln!("cannot retain HTTP Unix socket: {error:#}");
+                            eprintln!("{{\"event\":\"reload_rejected\",\"reason\":\"unix_listener_identity\"}}");
+                            continue;
+                        }
                         let version = next.version;
                         {
                             let mut current = state.generation.write().unwrap();
@@ -344,11 +359,6 @@ async fn run() -> Result<()> {
             }
         }
     }
-    #[cfg(feature = "acme")]
-    if let Some(task) = acme_task {
-        task.abort();
-        let _ = task.await;
-    }
     reload.abort_all();
     if let Some(maintenance) = maintenance {
         maintenance.abort();
@@ -366,7 +376,9 @@ async fn run() -> Result<()> {
     }
     listener_supervisor.shutdown();
     let _ = shutdown_tx.send(true);
+    drop(unix_paths);
     state.tunnels.close();
+    state.mirrors.close();
     let deadline = tokio::time::Instant::now() + Duration::from_millis(config.limits.shutdown_ms);
     state.tunnels.wait_until(deadline).await;
     let _ = tokio::time::timeout_at(deadline, async {
@@ -376,6 +388,13 @@ async fn run() -> Result<()> {
         );
     })
     .await;
+    #[cfg(feature = "acme")]
+    if let Some(mut task) = acme_task {
+        if tokio::time::timeout_at(deadline, &mut task).await.is_err() {
+            task.abort();
+            let _ = task.await;
+        }
+    }
     #[cfg(feature = "quic")]
     if let Some(endpoint) = endpoint {
         endpoint.close(0u32.into(), b"gateway shutdown deadline");
@@ -466,13 +485,22 @@ async fn prepare_reload(
     resolver: Option<Arc<dns::Resolver>>,
     managed: tls::ManagedCertificates,
     draining: Vec<listeners::Key>,
+    limit_zones: stream::LimitZones,
 ) -> Result<Prepared> {
-    let (candidate, routes) = Config::load(&path).await?;
+    let compiled = Config::load(&path, false).await?;
+    let candidate = compiled.effective;
+    let routes = compiled.routes;
     baseline.config.reload_compatible(&candidate)?;
     let version = baseline.version + 1;
-    let network =
-        listeners::Prepared::reload(&baseline.config, &candidate, &draining, resolver.clone())
-            .await?;
+    let network = listeners::Prepared::prepare(
+        Some(&baseline.config),
+        &candidate,
+        &draining,
+        resolver.clone(),
+        true,
+        Some(&limit_zones),
+    )
+    .await?;
     let clients = prepare_tls_clients(&candidate).await?;
     let legacy_tls = prepare_server_tls(
         candidate.tls.clone(),

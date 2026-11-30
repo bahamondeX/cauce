@@ -263,14 +263,7 @@ impl Cache {
                     .to_str()
                     .is_ok_and(|line| line.eq_ignore_ascii_case("no-cache"))
             });
-        let conditional = [
-            IF_MATCH,
-            IF_NONE_MATCH,
-            IF_MODIFIED_SINCE,
-            IF_UNMODIFIED_SINCE,
-        ]
-        .iter()
-        .any(|field| request.headers().contains_key(field));
+        let conditional = client_preconditions(request.headers());
         let could_fill =
             !controls.only_if_cached && request.method() == Method::GET && !conditional;
         loop {
@@ -727,6 +720,18 @@ pub(crate) struct Fill {
     started: Instant,
     can_serve_stale: bool,
 }
+
+fn client_preconditions(headers: &HeaderMap) -> bool {
+    [
+        IF_MATCH,
+        IF_NONE_MATCH,
+        IF_MODIFIED_SINCE,
+        IF_UNMODIFIED_SINCE,
+    ]
+    .iter()
+    .any(|field| headers.contains_key(field))
+}
+
 impl Fill {
     pub(crate) fn background_deadline(&self) -> Duration {
         Duration::from_millis(
@@ -741,19 +746,29 @@ impl Fill {
         self.ticket.retirement()
     }
 
-    pub fn conditional(&self, headers: &mut HeaderMap) -> bool {
+    pub fn conditional(
+        &self,
+        headers: &mut HeaderMap,
+        mode: crate::upstream_policy::CacheRevalidation,
+    ) -> bool {
+        use crate::upstream_policy::CacheRevalidation;
+        if mode == CacheRevalidation::Off || client_preconditions(headers) {
+            return false;
+        }
         let Some(entry) = &self.stale else {
             return false;
         };
-        if let Some(etag) = entry.meta.headers.get(ETAG) {
+        let etag = entry.meta.headers.get(ETAG);
+        if let Some(etag) = etag {
             headers.insert(IF_NONE_MATCH, etag.clone());
-            true
-        } else if let Some(last) = entry.meta.headers.get(LAST_MODIFIED) {
-            headers.insert(IF_MODIFIED_SINCE, last.clone());
-            true
-        } else {
-            false
         }
+        if etag.is_none() || mode == CacheRevalidation::On {
+            if let Some(last) = entry.meta.headers.get(LAST_MODIFIED) {
+                headers.insert(IF_MODIFIED_SINCE, last.clone());
+                return true;
+            }
+        }
+        etag.is_some()
     }
     pub fn stale_on_error(&self, status: StatusCode) -> Option<Response<ProxyBody>> {
         let entry = self.stale.as_ref()?;

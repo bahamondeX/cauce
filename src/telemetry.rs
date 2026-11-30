@@ -86,6 +86,7 @@ impl Metrics {
                     ("sessions_rejected", &counters.rejected),
                     ("upstream_failures", &counters.upstream_failures),
                     ("datagrams_dropped", &counters.datagrams_dropped),
+                    ("log_dropped", &counters.log_dropped),
                 ] {
                     if protocol == "udp" || label != "datagrams_dropped" {
                         s.push_str(&format!(

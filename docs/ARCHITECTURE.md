@@ -16,6 +16,27 @@ Cada socket cliente tiene una tarea, cada conexión upstream un driver; ambos ti
 Los workers Gunicorn/Uvicorn son procesos propios del backend y nunca los inicia el proxy.
 `TOKIO_WORKER_THREADS` controla threads sin fragmentar capacidad upstream.
 
+## Recarga y trabajo de control
+
+La recarga prepara una configuración validada antes de publicar cambios.
+HTTP, TLS explícito, QUIC y el supervisor Stream/correo usan pasos
+de publicación separados. La prueba con sockets comprueba que HTTP, TCP
+y UDP coinciden después de la confirmación de la recarga y conservan la
+política anterior al rechazar una configuración. [Ciclo de vida de listeners](LISTENER-LIFECYCLE.md)
+
+Stream y correo publican juntos su nueva política de admisión después de
+cargar los certificados y enlazar los sockets adicionales. El supervisor
+conserva los sockets de las direcciones existentes. Las sesiones TCP,
+las sesiones de correo autenticadas y las asociaciones UDP conservan
+su política admitida. Un presupuesto común limita buffers Stream de
+generaciones simultáneas. [Ciclo de vida de listeners](LISTENER-LIFECYCLE.md)
+
+El emisor ACME publica certificados HTTPS y QUIC mediante el mismo
+resolver SNI. Las concesiones DNS-01, la verificación TXT y su limpieza
+se ejecutan en la tarea de control. Las capturas HTTP de padres e hijos
+conservan su permiso de memoria hasta liberar los bytes retenidos.
+[DNS-01](ACME.md#dns-01-with-a-local-provider) [Capturas HTTP](HTTP-EXECUTION-ENGINE.md#addition-and-parent-lease-ownership)
+
 ## Selección de virtual host y ruta
 
 La preparación de una generación arma el índice de autoridades exactas y,
@@ -52,7 +73,7 @@ completa (address, Host, protocolo HTTP/1.1 o HTTP/2, isolation y TLS opcional c
 Cada nueva generación carga su propio material de confianza y clientes rustls antes del
 intercambio. Aunque cambie el contenido de un PEM en la misma ruta, un HUP crea generación
 nueva y drena la anterior. Los distintos upstream_id nunca comparten sockets ni sesiones TLS.
-mTLS todavía no está admitido. Configuraciones anteriores sin TLS conservan HTTP en claro.
+TLS admite autenticación mutua con el certificado cliente configurado. Las configuraciones sin TLS conservan HTTP en claro.
 
 TCP keepalive detecta pares muertos en conexiones TCP, no reutiliza solicitudes HTTP.
 HTTP keepalive permite reutilizar transportes ya abiertos. Una conexión TCP nueva sigue
@@ -323,3 +344,33 @@ expressions compile to typed operations and resolve only referenced
 request values. The final URI is visible after internal reselection
 through the existing bounded route pipeline.
 [Semantic architecture](SEMANTIC-ARCHITECTURE.md).
+
+## Semantic compilation
+
+The configuration compiler resolves declared HTTP, server and location policies before validating and publishing a complete generation. Runtime route selection uses immutable indexes and request-local state for dynamic expressions and bounded navigation. Regex engine selection is explicit. The PCRE2 interpreter uses a shared request budget across location, server-name and map candidates. [Compiler and execution design](SEMANTIC-ARCHITECTURE.md).
+
+## Milestone 13 upstream exchange
+
+The active generation carries compiled upstream policy. Connection and request lifetimes stay with the existing protocol leases. Application adapters time partial socket I/O directly. Optional body capture is shared across adapters and owns replay storage through cancellation. The current acquisition retry has a separate budget and runs before the application body is handed to the adapter. [Upstream policy engine](UPSTREAM-POLICY-ENGINE.md)
+
+Inherited upstream visibility runs on the downstream response head after
+the origin cache and authorization observations. Expired-entry foreground
+and background cache requests share a compiled validator policy. The
+progressive pipe accounts for fixed-size segments and disk writes through
+the existing quota owners. When it pauses origin reads, CGI reference
+timing re-arms its read-idle timer for the next read within the original
+absolute deadline. [Upstream policy engine](UPSTREAM-POLICY-ENGINE.md#response-visibility-and-cache-renewal)
+
+## HTTP execution and child admission
+
+The compiled representation plan keeps origin cache writes ahead of body
+transformations. Addition, substitution and SSI compose with downstream
+compression and trailers through typed stages. A transformed downstream
+response uses a private cache policy. [Representation stages](FILTER-REPRESENTATIONS.md)
+
+The static handler compiles opted-in directory policies in the existing
+generation. Index selection returns a typed navigation outcome after a
+descriptor-relative lookup. Directory listing uses the static filesystem
+gate and bounded enumeration. [Compiled directory policies](HTTP-EXECUTION-ENGINE.md#compiled-directory-policies)
+
+Validated requests retain their generation, identity, admitted permit and deadline across terminal navigation. The driver iterates typed handoffs and reselects destination access, captures, headers and cache identity. Children add a bounded process permit and hold the existing parent resources until completion or cancellation. The streaming body filter runs only on selected routes. [Execution engine](HTTP-EXECUTION-ENGINE.md) [Subrequest ownership](SUBREQUESTS.md)

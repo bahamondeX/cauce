@@ -25,6 +25,7 @@ use tokio::sync::Semaphore;
 const META_MAX: usize = 128 * 1024;
 const SCAN_MAX: usize = 65_536;
 const SUFFIX: &str = ".cauce-object";
+const DISK_IO_SLOTS: u32 = 8;
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -72,6 +73,8 @@ struct Index {
     bytes: u64,
     objects: HashMap<Arc<Key>, Record>,
     order: VecDeque<Arc<Key>>,
+    reserved_bytes: u64,
+    pending: HashMap<Arc<Key>, u64>,
     closed: bool,
     unsafe_shutdown: bool,
 }
@@ -244,8 +247,8 @@ impl Disk {
             max_object,
             max_entries,
             index: Mutex::new(Index::default()),
-            io: Arc::new(Semaphore::new(8)),
-            invalidate_io: Arc::new(Semaphore::new(8)),
+            io: Arc::new(Semaphore::new(DISK_IO_SLOTS as usize)),
+            invalidate_io: Arc::new(Semaphore::new(DISK_IO_SLOTS as usize)),
             disabled: AtomicBool::new(false),
             epoch: AtomicU64::new(0),
             pending_invalidations: AtomicUsize::new(0),
@@ -370,15 +373,12 @@ impl Disk {
                 .collect(),
         };
         let metadata = serde_json::to_vec(&stored)?;
-        let length = 36 + metadata.len() + entry.body.len();
-        if metadata.len() > META_MAX || length as u64 > self.quota {
+        let length = (36 + metadata.len() + entry.body.len()) as u64;
+        if metadata.len() > META_MAX || length > self.quota {
             return Ok(());
         }
         let mut index = self.index.lock().unwrap();
-        if index.closed
-            || self.disabled.load(Ordering::Acquire)
-            || self.pending_invalidations.load(Ordering::Acquire) != 0
-            || self.epoch.load(Ordering::Acquire) != fence.epoch
+        if !self.writable(&index, fence)
             || index
                 .objects
                 .get(&key)
@@ -386,17 +386,50 @@ impl Disk {
         {
             return Ok(());
         }
-        // Count both the old object and the pending write against the quota.
-        while index.bytes + length as u64 > self.quota
-            || (index.objects.len() >= self.max_entries && !index.objects.contains_key(&key))
+        if let Some(sequence) = index.pending.get_mut(&key) {
+            // Keep one staged file per key. A newer fill prevents the older
+            // reservation from publishing even though this write is skipped.
+            *sequence = (*sequence).max(fence.sequence);
+            return Ok(());
+        }
+        // Published replacements and all staged files consume byte quota.
+        // Count keys absent from the published index against the entry quota.
+        let staged_entries = index
+            .pending
+            .keys()
+            .filter(|key| !index.objects.contains_key(*key))
+            .count()
+            + usize::from(!index.objects.contains_key(&key));
+        let (protected_bytes, protected_entries) = index
+            .pending
+            .keys()
+            .chain(std::iter::once(&key))
+            .filter_map(|key| index.objects.get(key))
+            .fold((0, 0), |(bytes, count), record| {
+                (bytes + record.bytes, count + 1)
+            });
+        if index.reserved_bytes + length + protected_bytes > self.quota
+            || staged_entries + protected_entries > self.max_entries
         {
-            let eldest = index
+            return Ok(());
+        }
+        while index.bytes + index.reserved_bytes + length > self.quota
+            || index.objects.len() + staged_entries > self.max_entries
+        {
+            let Some(eldest) = index
                 .order
-                .front()
+                .iter()
+                .find(|candidate| *candidate != &key && !index.pending.contains_key(*candidate))
                 .cloned()
-                .context("disk cache eviction candidate")?;
+            else {
+                return Ok(());
+            };
             self.remove(&mut index, &eldest)?;
         }
+        index.reserved_bytes += length;
+        index.pending.insert(key.clone(), fence.sequence);
+        drop(index);
+
         let name = entry_name(&key);
         let part = self.directory.join(name.replace(SUFFIX, ".cauce-part"));
         let destination = self.directory.join(&name);
@@ -414,27 +447,66 @@ impl Disk {
             }
             file.write_all(&digest.finalize())?;
             file.sync_all()?;
-            fs::rename(&part, destination)?;
             Ok(())
         })();
-        if result.is_err() {
-            let _ = fs::remove_file(part);
+        if let Err(error) = result {
+            self.discard_staged(&key, length, &part)?;
+            return Err(error);
         }
-        result?;
+
+        let mut index = self.index.lock().unwrap();
+        if !self.writable(&index, fence) || index.pending.get(&key) != Some(&fence.sequence) {
+            drop(index);
+            return self.discard_staged(&key, length, &part);
+        }
+        if let Err(error) = fs::rename(&part, destination) {
+            drop(index);
+            self.discard_staged(&key, length, &part)?;
+            return Err(error.into());
+        }
+        index.pending.remove(&key);
+        index.reserved_bytes -= length;
         if let Some(old) = index.objects.remove(&key) {
             index.bytes -= old.bytes;
             index.order.retain(|candidate| candidate != &key);
         }
-        index.bytes += length as u64;
+        index.bytes += length;
         index.order.push_back(key.clone());
         index.objects.insert(
-            key,
+            key.clone(),
             Record {
                 name,
-                bytes: length as u64,
+                bytes: length,
                 sequence: fence.sequence,
             },
         );
+        // An invalidation can advance the fence while rename is in flight.
+        // Readers cannot acquire the index until this check has completed.
+        if !self.writable(&index, fence) {
+            self.remove(&mut index, &key)?;
+        }
+        Ok(())
+    }
+
+    fn writable(&self, index: &Index, fence: Fence) -> bool {
+        !index.closed
+            && !self.disabled.load(Ordering::Acquire)
+            && self.pending_invalidations.load(Ordering::Acquire) == 0
+            && self.epoch.load(Ordering::Acquire) == fence.epoch
+    }
+
+    fn discard_staged(&self, key: &Key, length: u64, part: &Path) -> Result<()> {
+        let removed = fs::remove_file(part);
+        let mut index = self.index.lock().unwrap();
+        if let Err(error) = removed {
+            if error.kind() != ErrorKind::NotFound {
+                index.closed = true;
+                index.unsafe_shutdown = true;
+                return Err(error.into());
+            }
+        }
+        index.pending.remove(key);
+        index.reserved_bytes -= length;
         Ok(())
     }
 
@@ -514,10 +586,28 @@ impl Disk {
     }
 
     pub(super) async fn close(self: Arc<Self>) {
+        // The caller bounds shutdown with its existing deadline. Drain already
+        // admitted disk work before deciding whether a clean marker is safe.
+        let Ok(io) = self.io.clone().acquire_many_owned(DISK_IO_SLOTS).await else {
+            return;
+        };
+        let Ok(invalidation) = self
+            .invalidate_io
+            .clone()
+            .acquire_many_owned(DISK_IO_SLOTS)
+            .await
+        else {
+            return;
+        };
         let _ = tokio::task::spawn_blocking(move || {
+            let (_io, _invalidation) = (io, invalidation);
             let mut index = self.index.lock().unwrap();
             index.closed = true;
-            if index.unsafe_shutdown || self.pending_invalidations.load(Ordering::Acquire) != 0 {
+            if index.unsafe_shutdown
+                || !index.pending.is_empty()
+                || self.disabled.load(Ordering::Acquire)
+                || self.pending_invalidations.load(Ordering::Acquire) != 0
+            {
                 return;
             }
             let path = self.directory.join("clean");

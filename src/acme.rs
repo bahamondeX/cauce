@@ -1,5 +1,8 @@
 //! ACME orders and certificate storage live outside ordinary request processing.
-use crate::acme_config::Settings;
+use crate::{
+    acme_config::Settings,
+    acme_dns::{Lease, Provider},
+};
 use anyhow::{ensure, Context, Result};
 use instant_acme::{
     Account, AccountCredentials, AuthorizationStatus, ChallengeType, Identifier, NewAccount,
@@ -174,13 +177,25 @@ impl Certificate {
         let renew_at = not_after - renew_before.min((not_after - valid_from) / 3);
         let private_key = PrivateKeyDer::from_pem_slice(stored.private_key.as_bytes())
             .context("missing ACME certificate key")?;
+        for name in names.iter().filter(|name| name.starts_with("*.")) {
+            use x509_parser::extensions::GeneralName;
+            let names = parsed
+                .subject_alternative_name()
+                .map_err(|_| anyhow::anyhow!("invalid ACME certificate SAN"))?;
+            ensure!(
+                names.is_some_and(|san| san.value.general_names.iter().any(|value| {
+                    matches!(value, GeneralName::DNSName(value) if value.eq_ignore_ascii_case(name))
+                })),
+                "ACME certificate does not contain the configured wildcard SAN"
+            );
+        }
         let key = CertifiedKey::from_der(
             certificates,
             private_key,
             &rustls::crypto::ring::default_provider(),
         )?;
         let mut sanity = ResolvesServerCertUsingSni::new();
-        for name in names {
+        for name in names.iter().filter(|name| !name.starts_with("*.")) {
             sanity.add(name, key.clone()).map_err(|_| {
                 anyhow::anyhow!("ACME certificate does not cover its configured names")
             })?;
@@ -197,6 +212,7 @@ pub(crate) struct Runtime {
     settings: Settings,
     state: Arc<PrivateState>,
     certificates: RwLock<Vec<Option<Certificate>>>,
+    dns01: Option<Provider>,
     challenges: RwLock<HashMap<(String, String), String>>,
 }
 
@@ -211,21 +227,33 @@ impl crate::tls::ManagedResolver for Runtime {
         let name = hello.server_name()?;
         let now = now_seconds();
         let current = self.certificates.read().unwrap();
-        self.settings
-            .certificates
-            .iter()
-            .zip(current.iter())
-            .filter(|(names, _)| names.iter().any(|candidate| candidate == name))
-            .filter_map(|(_, candidate)| candidate.as_ref())
-            .find(|candidate| {
-                candidate.not_after > now
-                    && candidate
-                        .key
-                        .key
-                        .choose_scheme(hello.signature_schemes())
-                        .is_some()
-            })
-            .map(|candidate| candidate.key.clone())
+        [false, true].into_iter().find_map(|wildcard| {
+            self.settings
+                .certificates
+                .iter()
+                .zip(current.iter())
+                .filter(|(names, _)| {
+                    names.iter().any(|candidate| {
+                        if wildcard {
+                            name.split_once('.').is_some_and(|(_, suffix)| {
+                                candidate.strip_prefix("*.") == Some(suffix)
+                            })
+                        } else {
+                            candidate == name
+                        }
+                    })
+                })
+                .filter_map(|(_, candidate)| candidate.as_ref())
+                .find(|candidate| {
+                    candidate.not_after > now
+                        && candidate
+                            .key
+                            .key
+                            .choose_scheme(hello.signature_schemes())
+                            .is_some()
+                })
+                .map(|candidate| candidate.key.clone())
+        })
     }
 }
 
@@ -239,6 +267,7 @@ impl Drop for OrderChallenges<'_> {
 
 impl Runtime {
     pub(crate) async fn prepare(settings: Settings) -> Result<Arc<Self>> {
+        let dns01 = settings.dns01.as_ref().map(Provider::new).transpose()?;
         tokio::task::spawn_blocking(move || {
             let state = Arc::new(PrivateState::open(&settings.state_dir).context("prepare ACME state")?);
             let certificates = settings.certificates.iter().enumerate().map(|(index, names)| {
@@ -257,6 +286,7 @@ impl Runtime {
                 settings,
                 state,
                 certificates: RwLock::new(certificates),
+                dns01,
                 challenges: RwLock::new(HashMap::new()),
             }))
         }).await?
@@ -314,7 +344,7 @@ impl Runtime {
         Ok(account)
     }
 
-    async fn order(&self, account: &Account, index: usize) -> Result<()> {
+    async fn order(&self, account: &Account, index: usize, leases: &mut Vec<Lease>) -> Result<()> {
         let names = &self.settings.certificates[index];
         let ids: Vec<_> = names.iter().cloned().map(Identifier::Dns).collect();
         let _clear = OrderChallenges(self);
@@ -327,19 +357,28 @@ impl Runtime {
                 AuthorizationStatus::Pending => {}
                 _ => anyhow::bail!("ACME authorization rejected"),
             }
+            let kind = if self.dns01.is_some() {
+                ChallengeType::Dns01
+            } else {
+                ChallengeType::Http01
+            };
             let mut challenge = auth
-                .challenge(ChallengeType::Http01)
-                .context("ACME HTTP-01 unavailable")?;
+                .challenge(kind)
+                .context("configured ACME challenge unavailable")?;
             let name = challenge.identifier().to_string();
             ensure!(
                 names.contains(&name) && valid_token(&challenge.token),
                 "unexpected ACME authorization"
             );
-            let key = challenge.key_authorization().as_str().to_owned();
-            self.challenges
-                .write()
-                .unwrap()
-                .insert((name, challenge.token.clone()), key);
+            let key = challenge.key_authorization();
+            if let Some(provider) = &self.dns01 {
+                provider.present(&name, key.dns_value(), leases).await?;
+            } else {
+                self.challenges
+                    .write()
+                    .unwrap()
+                    .insert((name, challenge.token.clone()), key.as_str().to_owned());
+            }
             challenge.set_ready().await?;
         }
         let retry = RetryPolicy::default();
@@ -378,10 +417,14 @@ impl Runtime {
             .unwrap_or(0)
     }
 
-    pub(crate) async fn serve(self: Arc<Self>) {
+    pub(crate) async fn serve(self: Arc<Self>, mut shutdown: tokio::sync::watch::Receiver<bool>) {
         let mut account = None;
+        let mut leases = Vec::new();
         let mut failure_backoff = 5;
-        loop {
+        'renewal: loop {
+            if *shutdown.borrow() {
+                break;
+            }
             let now = now_seconds();
             let due: Vec<_> = self
                 .certificates
@@ -394,18 +437,34 @@ impl Runtime {
                 .collect();
             let mut failed = false;
             for index in due {
+                if !leases.is_empty() {
+                    failed = true;
+                    break;
+                }
                 let operation = async {
                     if account.is_none() {
                         account = Some(self.account().await?);
                     }
-                    self.order(account.as_ref().unwrap(), index).await
+                    self.order(account.as_ref().unwrap(), index, &mut leases)
+                        .await
                 };
-                if !tokio::time::timeout(Duration::from_secs(180), operation)
-                    .await
-                    .is_ok_and(|result| result.is_ok())
-                {
+                let result = tokio::select! {
+                    biased;
+                    _ = shutdown.changed() => break 'renewal,
+                    result = tokio::time::timeout(Duration::from_secs(180), operation) => result,
+                };
+                if let Some(provider) = &self.dns01 {
+                    provider.cleanup(&mut leases).await;
+                }
+                if !result.is_ok_and(|result| result.is_ok()) {
                     failed = true;
                     eprintln!("{{\"event\":\"acme_renewal_failed\",\"group\":{index}}}");
+                }
+            }
+            if !leases.is_empty() {
+                failed = true;
+                if let Some(provider) = &self.dns01 {
+                    provider.cleanup(&mut leases).await;
                 }
             }
             let seconds = if failed {
@@ -416,7 +475,19 @@ impl Runtime {
                 failure_backoff = 5;
                 self.settings.check_interval_seconds
             };
-            tokio::time::sleep(Duration::from_secs(seconds)).await;
+            tokio::select! {
+                _ = shutdown.changed() => break,
+                _ = tokio::time::sleep(Duration::from_secs(seconds)) => {},
+            }
+        }
+        if let Some(provider) = &self.dns01 {
+            provider.cleanup(&mut leases).await;
+            if !leases.is_empty() {
+                eprintln!(
+                    "{{\"event\":\"acme_dns_cleanup_pending\",\"leases\":{}}}",
+                    leases.len()
+                );
+            }
         }
     }
 }

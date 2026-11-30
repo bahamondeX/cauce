@@ -16,6 +16,351 @@ BINARY = Path(os.environ.get("CAUCE_TEST_BINARY", ROOT / "target/debug/cauce")).
 
 
 class MigrationTests(unittest.TestCase):
+    def test_proxy_read_timeout_blocks_preview_at_origin(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            source, destination = (Path(tmp) / name for name in ("nginx.conf", "preview.yaml"))
+            for declaration in (
+                "proxy_read_timeout 800ms; server { listen 127.0.0.1:8080; server_name app.test; location / { proxy_pass http://127.0.0.1:9000; } }",
+                "server { listen 127.0.0.1:8080; server_name app.test; proxy_read_timeout 800ms; location / { proxy_pass http://127.0.0.1:9000; } }",
+                "server { listen 127.0.0.1:8080; server_name app.test; location / { proxy_read_timeout 800ms; proxy_pass http://127.0.0.1:9000; } }",
+            ):
+                source.write_text("events {}\nhttp {\n" + declaration + "\n}\n")
+                result = subprocess.run([sys.executable, "-IB", str(TOOL), str(source), "--preview", str(destination)],
+                                        capture_output=True, text=True, timeout=20)
+                preview = json.loads(result.stdout)["preview"]
+                self.assertEqual(result.returncode, 1, preview)
+                self.assertFalse(destination.exists())
+                self.assertEqual((preview["source"], preview["line"], preview["directive"]),
+                                 ("nginx.conf", 3, "proxy_read_timeout"))
+                self.assertIn("absolute response-header deadline", preview["diagnostic"])
+
+    def test_cache_preview_reports_storage_admission_key_and_ttl_without_yaml(self):
+        source = ROOT / "tests/fixtures/nginx-migration/public-cache-preview.conf"
+        with tempfile.TemporaryDirectory() as tmp:
+            destination = Path(tmp) / "preview.yaml"
+            result = subprocess.run([sys.executable, "-IB", str(TOOL), str(source),
+                                     "--preview", str(destination)],
+                                    capture_output=True, text=True, timeout=20)
+            preview = json.loads(result.stdout)["preview"]
+            self.assertEqual(result.returncode, 1, preview)
+            self.assertFalse(destination.exists())
+            self.assertEqual(preview["status"], "unavailable")
+            self.assertEqual(
+                [(row["directive"], row["source"], row["line"]) for row in preview["blockers"]],
+                [(directive, "public-cache-preview.conf", line) for directive, line in (
+                    ("proxy_cache_path", 3), ("proxy_cache", 8),
+                    ("proxy_cache_key", 9), ("proxy_cache_valid", 10),
+                )],
+            )
+            for blocker, detail in zip(preview["blockers"], ("storage", "invalidation", "cache key", "freshness cap")):
+                self.assertIn(detail, blocker["diagnostic"])
+            self.assertNotIn("/fixture/nginx-cache", result.stdout)
+
+    def test_application_preview_rejects_entire_mixed_configuration(self):
+        sample = (ROOT / "tests/fixtures/nginx-migration/application-preview.conf").read_text()
+        modified = sample.replace("memcached_pass 127.0.0.1:9004;", "deny all;\n            memcached_pass 127.0.0.1:9004;")
+        with tempfile.TemporaryDirectory() as tmp:
+            source, destination = (Path(tmp) / name for name in ("nginx.conf", "preview.yaml"))
+            source.write_text(modified)
+            result = subprocess.run([sys.executable, "-IB", str(TOOL), str(source), "--preview", str(destination)],
+                                    capture_output=True, text=True, timeout=20)
+            self.assertEqual(result.returncode, 1, result.stdout)
+            self.assertFalse(destination.exists())
+            preview = json.loads(result.stdout)["preview"]
+            deny_line = next(i for i, line in enumerate(modified.splitlines(), 1) if "deny all;" in line)
+            self.assertEqual((preview["source"], preview["line"]), ("nginx.conf", deny_line))
+            self.assertIn("unsupported directive", preview["diagnostic"])
+
+    def test_memcached_preview_rejects_unsupported_input(self):
+        sample = (ROOT / "tests/fixtures/nginx-migration/memcached-preview.conf").read_text()
+        with tempfile.TemporaryDirectory() as tmp:
+            source, destination = (Path(tmp) / name for name in ("nginx.conf", "preview.yaml"))
+            for old, new, diagnostic in (
+                ("fixture-hit", "$uri", "literal ASCII"),
+                ("fixture-hit", "fixture%20hit", "literal ASCII"),
+                ("127.0.0.1:9000", "$backend", "literal 127.0.0.1:port"),
+                ("set $memcached_key fixture-hit", "deny all", "unsupported directive"),
+                ("set $memcached_key fixture-hit", "memcached_gzip_flag 4", "unsupported directive"),
+            ):
+                with self.subTest(diagnostic=diagnostic):
+                    source.write_text(sample.replace(old, new))
+                    result = subprocess.run([sys.executable, "-IB", str(TOOL), str(source),
+                                             "--preview", str(destination)],
+                                            capture_output=True, text=True, timeout=20)
+                    preview = json.loads(result.stdout)["preview"]
+                    self.assertEqual(result.returncode, 1, preview)
+                    self.assertFalse(destination.exists())
+                    line = next(i for i, text in enumerate(sample.splitlines(), 1) if old in text)
+                    self.assertEqual((preview["source"], preview["line"]), ("nginx.conf", line))
+                    self.assertIn(diagnostic, preview["diagnostic"])
+
+    def test_uwsgi_preview_rejects_unsupported_input(self):
+        sample = (ROOT / "tests/fixtures/nginx-migration/uwsgi-preview.conf").read_text()
+        with tempfile.TemporaryDirectory() as tmp:
+            source, destination = (Path(tmp) / name for name in ("nginx.conf", "preview.yaml"))
+            for old, new, diagnostic in (
+                ("127.0.0.1:9000", "$backend", "literal 127.0.0.1:port"),
+                ("SCRIPT_NAME /app", "SCRIPT_NAME $uri", "literal absolute URI path"),
+                ("uwsgi_modifier1 7", "uwsgi_modifier1 256", "literal integer from 0 to 255"),
+                ("uwsgi_modifier2 11", "uwsgi_modifier2 $value", "literal integer from 0 to 255"),
+                ("uwsgi_request_buffering off", "uwsgi_request_buffering on", "uwsgi_request_buffering off"),
+                ("uwsgi_buffering off", "uwsgi_buffering on", "uwsgi_buffering off"),
+                ("uwsgi_buffering off", "deny all", "unsupported directive"),
+            ):
+                with self.subTest(diagnostic=diagnostic):
+                    source.write_text(sample.replace(old, new))
+                    result = subprocess.run([sys.executable, "-IB", str(TOOL), str(source),
+                                             "--preview", str(destination)],
+                                            capture_output=True, text=True, timeout=20)
+                    preview = json.loads(result.stdout)["preview"]
+                    self.assertEqual(result.returncode, 1, preview)
+                    self.assertFalse(destination.exists())
+                    line = next(i for i, text in enumerate(sample.splitlines(), 1) if old in text)
+                    self.assertEqual((preview["source"], preview["line"]), ("nginx.conf", line))
+                    self.assertIn(diagnostic, preview["diagnostic"])
+
+    def test_scgi_preview_rejects_unsupported_input(self):
+        sample = (ROOT / "tests/fixtures/nginx-migration/scgi-preview.conf").read_text()
+        with tempfile.TemporaryDirectory() as tmp:
+            source, destination = (Path(tmp) / name for name in ("nginx.conf", "preview.yaml"))
+            for old, new, diagnostic in (
+                ("127.0.0.1:9000", "$backend", "literal 127.0.0.1:port"),
+                ("SCRIPT_NAME /app", "SCRIPT_NAME $uri", "literal absolute URI path"),
+                ("scgi_request_buffering off", "scgi_request_buffering on", "scgi_request_buffering off"),
+                ("scgi_buffering off", "scgi_buffering on", "scgi_buffering off"),
+                ("scgi_buffering off", "deny all", "unsupported directive"),
+            ):
+                with self.subTest(diagnostic=diagnostic):
+                    source.write_text(sample.replace(old, new))
+                    result = subprocess.run([sys.executable, "-IB", str(TOOL), str(source),
+                                             "--preview", str(destination)],
+                                            capture_output=True, text=True, timeout=20)
+                    preview = json.loads(result.stdout)["preview"]
+                    self.assertEqual(result.returncode, 1, preview)
+                    self.assertFalse(destination.exists())
+                    line = next(i for i, text in enumerate(sample.splitlines(), 1) if old in text)
+                    self.assertEqual((preview["source"], preview["line"]), ("nginx.conf", line))
+                    self.assertIn(diagnostic, preview["diagnostic"])
+
+    def test_fastcgi_preview_validates_static_script(self):
+        source = ROOT / "tests/fixtures/nginx-migration/fastcgi-preview.conf"
+        with tempfile.TemporaryDirectory() as tmp:
+            destination = Path(tmp) / "preview.yaml"
+            args = [sys.executable, "-IB", str(TOOL), str(source), "--preview", str(destination)]
+            if BINARY.is_file():
+                args.extend(["--validate-bin", str(BINARY)])
+            result = subprocess.run(args, capture_output=True, text=True, timeout=20)
+            preview = json.loads(result.stdout)["preview"]
+            self.assertEqual(result.returncode, 0, preview)
+            self.assertEqual(preview["validated"], BINARY.is_file())
+            self.assertEqual(preview["minimum_distribution_profile"], "application")
+            config = yaml.safe_load(destination.read_text())
+            self.assertEqual(config["version"], 1)
+            self.assertEqual([row["protocol"] for row in config["proxy"]["upstreams"]], ["fastcgi"])
+            self.assertEqual(config["proxy"]["upstreams"][0]["address"], "127.0.0.1:9000")
+            for row in config["proxy"]["routes"]:
+                self.assertEqual((row["path_match"], row["path_prefix"]), ("exact", "/main.php"))
+                self.assertEqual(row["application"], {
+                    "document_root": "/fixture", "script": "main.php",
+                    "script_name": "/main.php", "keep_connection": False,
+                })
+
+    def test_fastcgi_preview_rejects_dynamic_and_unsupported_policy(self):
+        sample = (ROOT / "tests/fixtures/nginx-migration/fastcgi-preview.conf").read_text()
+        with tempfile.TemporaryDirectory() as tmp:
+            source, destination = (Path(tmp) / name for name in ("nginx.conf", "preview.yaml"))
+            for old, new, diagnostic in (
+                ("127.0.0.1:9000", "$backend", "literal 127.0.0.1:port"),
+                ("SCRIPT_NAME /main.php", "PHP_VALUE fixture", "unsupported FastCGI parameter"),
+                ("fastcgi_buffering off", "deny all", "unsupported directive"),
+            ):
+                with self.subTest(diagnostic=diagnostic):
+                    source.write_text(sample.replace(old, new))
+                    result = subprocess.run([sys.executable, "-IB", str(TOOL), str(source),
+                                             "--preview", str(destination)],
+                                            capture_output=True, text=True, timeout=20)
+                    preview = json.loads(result.stdout)["preview"]
+                    self.assertEqual(result.returncode, 1, preview)
+                    self.assertFalse(destination.exists())
+                    line = next(i for i, text in enumerate(sample.splitlines(), 1) if old in text)
+                    self.assertEqual((preview["source"], preview["line"]), ("nginx.conf", line))
+                    self.assertIn(diagnostic, preview["diagnostic"])
+
+    def test_stream_tls_alpn_preview_preserves_order_and_validates(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            source, destination = root / "stream.conf", root / "preview.yaml"
+            cert, key = root / "stream.pem", root / "stream-key.pem"
+            subprocess.run(["openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes",
+                            "-days", "1", "-subj", "/CN=stream.fixture.test",
+                            "-addext", "subjectAltName=DNS:stream.fixture.test",
+                            "-keyout", str(key), "-out", str(cert)], check=True, capture_output=True)
+            fixture = ROOT / "tests/fixtures/nginx-migration/stream-tls-alpn.conf"
+            source.write_text(fixture.read_text().replace("@CERT@", str(cert)).replace("@KEY@", str(key)))
+            args = [sys.executable, str(TOOL), str(source), "--preview", str(destination)]
+            if BINARY.is_file():
+                args += ["--validate-bin", str(BINARY)]
+            result = subprocess.run(args, capture_output=True, text=True, check=False)
+            report = json.loads(result.stdout)
+            self.assertEqual(result.returncode, 0, report["preview"])
+            self.assertEqual(report["preview"]["validated"], BINARY.is_file())
+            self.assertEqual(report["preview"]["minimum_distribution_profile"], "network")
+            self.assertNotIn(str(key), result.stdout)
+            stream = yaml.safe_load(destination.read_text())["proxy"]["stream"]
+            self.assertEqual([row["tls_alpn"] for row in stream["tcp"]],
+                             [["primary.test", "secondary.test"], ["override-second.test", "override-first.test"]])
+            self.assertEqual([row["listen"] for row in stream["tcp"]], ["127.0.0.1:18443", "127.0.0.1:18444"])
+            for row in stream["tcp"]:
+                self.assertEqual(row["tls"], {"cert_file": str(cert), "key_file": str(key),
+                                               "versions": ["tls1.3", "tls1.2"]})
+            self.assertEqual([row["endpoints"] for row in stream["upstreams"]],
+                             [[{"address": "127.0.0.1:18080"}], [{"address": "127.0.0.1:18081"}]])
+
+    def test_stream_tls_alpn_preview_rejects_unrepresentable_inputs(self):
+        fixture = ROOT / "tests/fixtures/nginx-migration/stream-tls-alpn.conf"
+        template = fixture.read_text().replace("@CERT@", "/fixture/tls.pem").replace("@KEY@", "/fixture/tls-key.pem")
+        with tempfile.TemporaryDirectory() as tmp:
+            source, destination = (Path(tmp) / name for name in ("stream.conf", "preview.yaml"))
+            for original, replacement, diagnostic, line in (
+                ("primary.test secondary.test", "primary.test primary.test", "unique literal IDs", 6),
+                ("primary.test secondary.test", " ".join(f"proto{i}" for i in range(33)), "unique literal IDs", 6),
+                ("primary.test secondary.test", '"“' + "a" * 253 + '"', "255 bytes", 6),
+                ("primary.test secondary.test", '""', "unique literal IDs", 6),
+                ("ssl_alpn primary.test secondary.test;", "ssl_alpn primary.test; ssl_alpn other.test;",
+                 "duplicate Stream TLS", 6),
+                ("ssl_certificate_key /fixture/tls-key.pem;", "", "requires explicit ssl_certificate_key", 8),
+                ("ssl_protocols TLSv1.3 TLSv1.2;", "ssl_protocols TLSv1.1;", "explicit TLSv1.2", 5),
+                ("127.0.0.1:18443 ssl", "127.0.0.1:18443 ssl proxy_protocol", "only the ssl flag", 8),
+                ("127.0.0.1:18443 ssl", "127.0.0.1:18443", "only the ssl flag", 8),
+                ("ssl_alpn override-second.test override-first.test;", "ssl_preread on;",
+                 "unsupported Stream TLS", 13),
+            ):
+                with self.subTest(diagnostic=diagnostic, line=line, replacement=replacement[:48]):
+                    source.write_text(template.replace(original, replacement, 1))
+                    result = subprocess.run([sys.executable, str(TOOL), str(source), "--preview", str(destination)],
+                                            capture_output=True, text=True, check=False)
+                    preview = json.loads(result.stdout)["preview"]
+                    self.assertEqual(result.returncode, 1, preview)
+                    self.assertFalse(destination.exists())
+                    self.assertEqual((preview["source"], preview["line"]), ("stream.conf", line))
+                    self.assertIn(diagnostic, preview["diagnostic"])
+            if BINARY.is_file():
+                source.write_text(template)
+                result = subprocess.run([sys.executable, str(TOOL), str(source), "--preview", str(destination),
+                                         "--validate-bin", str(BINARY)], capture_output=True, text=True, check=False)
+                preview = json.loads(result.stdout)["preview"]
+                self.assertEqual(result.returncode, 1, preview)
+                self.assertFalse(destination.exists())
+                self.assertEqual((preview["source"], preview["line"]), ("stream.conf", 2))
+                self.assertIn("rejected by cauce check", preview["diagnostic"])
+
+    def test_smtp_preview_resolves_inheritance_and_override_and_validates_yaml(self):
+        self.check_smtp_preview(remote=False)
+
+    def test_smtp_preview_preserves_explicit_remote_backend_tls(self):
+        self.check_smtp_preview(remote=True)
+
+    def check_smtp_preview(self, *, remote):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            source = ROOT / "tests/fixtures/nginx-migration/smtp-preview.conf"
+            destination = root / "preview.yaml"
+            cert, key = root / "smtp.pem", root / "smtp-key.pem"
+            subprocess.run(["openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes",
+                            "-days", "1", "-subj", "/CN=smtp.fixture.test",
+                            "-addext", "subjectAltName=DNS:smtp.fixture.test,DNS:implicit.fixture.test",
+                            "-keyout", str(key), "-out", str(cert)], check=True, capture_output=True)
+            settings = {"cert_file": str(cert), "key_file": str(key),
+                        "auth_http": "http://127.0.0.1:19081/auth", "backends": ["127.0.0.1:2525"]}
+            expected_backends = [{"address": "127.0.0.1:2525"}]
+            if remote:
+                ca = root / "backend-ca.pem"
+                subprocess.run(["openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "1",
+                                "-subj", "/CN=SMTP backend fixture CA", "-addext",
+                                "basicConstraints=critical,CA:TRUE", "-keyout", str(root / "backend-ca-key.pem"),
+                                "-out", str(ca)], check=True, capture_output=True)
+                backend = {"address": "192.0.2.25:2465", "tls_mode": "implicit",
+                           "tls": {"ca_file": str(ca), "server_name": "origin.fixture.test"}}
+                settings["backends"].append(backend)
+                expected_backends.append(backend)
+            inputs = root / "smtp.json"
+            inputs.write_text(json.dumps({f"127.0.0.1:{port}": settings for port in (1587, 1465, 2587)}))
+            args = [sys.executable, str(TOOL), str(source), "--preview", str(destination),
+                    "--smtp-inputs", str(inputs)]
+            if BINARY.is_file():
+                args += ["--validate-bin", str(BINARY)]
+            result = subprocess.run(args, capture_output=True, text=True, check=False)
+            report = json.loads(result.stdout)
+            self.assertEqual(result.returncode, 0, report["preview"])
+            self.assertEqual(report["preview"]["validated"], BINARY.is_file())
+            self.assertEqual(report["preview"]["minimum_distribution_profile"], "full")
+            self.assertEqual([row["mode_origin"] for row in report["preview"]["mail_mappings"]],
+                             ["inherited", "local", "local"])
+            self.assertNotIn(settings["auth_http"], result.stdout)
+            if remote:
+                self.assertNotIn("192.0.2.25", result.stdout)
+                self.assertNotIn(str(ca), result.stdout)
+            config = yaml.safe_load(destination.read_text())
+            listeners = config["proxy"]["mail"]
+            self.assertNotIn("listen", config["proxy"])
+            self.assertEqual([row["tls_mode"] for row in listeners], ["starttls", "implicit", "starttls"])
+            self.assertEqual([row["server_name"] for row in listeners],
+                             ["smtp.fixture.test", "implicit.fixture.test", "smtp.fixture.test"])
+            self.assertEqual(listeners[1]["auth_mechanisms"], ["login"])
+            for listener in listeners:
+                self.assertEqual(listener["tls"], {"cert_file": str(cert), "key_file": str(key)})
+                self.assertEqual(listener["auth_http"], settings["auth_http"])
+                self.assertEqual(listener["backends"], expected_backends)
+            self.assertEqual(destination.stat().st_mode & 0o777, 0o600)
+
+    def test_smtp_preview_fails_closed_with_source_diagnostics(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            source, destination, inputs = (root / name for name in ("mail.conf", "preview.yaml", "smtp.json"))
+            template = ("mail { server_name smtp.fixture.test; smtp_auth plain;\n"
+                        " server { protocol smtp; listen 127.0.0.1:1587%s; %s }\n}")
+            valid = {"cert_file": "/fixture/smtp.pem", "key_file": "/fixture/smtp-key.pem",
+                     "auth_http": "http://127.0.0.1:8081/auth", "backends": ["127.0.0.1:2525"]}
+            backend_tls = {"ca_file": "/fixture/backend-ca.pem", "server_name": "origin.fixture.test"}
+            remote = {"address": "192.0.2.25:2465", "tls_mode": "implicit", "tls": backend_tls}
+            for flags, directives, values, reason, line in (
+                ("", "starttls on;", valid, "effective starttls off", 2),
+                ("", "starttls off;", valid, "effective starttls off", 2),
+                (" ssl", "starttls only;", valid, "effective starttls off", 2),
+                ("", "starttls only; starttls only;", valid, "one literal starttls", 2),
+                ("", "starttls only; smtp_capabilities SPECIFIC;", valid, "smtp_capabilities", 2),
+                ("", "starttls only;", {}, "explicit cert_file", 2),
+                ("", "starttls only;", valid | {"backends": []}, "nonempty explicit backend", 2),
+                ("", "starttls only;", valid | {"backends": [remote["address"]]}, "requires explicit TLS", 2),
+                ("", "starttls only;", valid | {"backends": [{"address": remote["address"]}]},
+                 "requires explicit TLS", 2),
+                ("", "starttls only;", valid | {"backends": [remote | {"tls": {"server_name": "origin.fixture.test"}}]},
+                 "absolute ca_file", 2),
+                ("", "starttls only;", valid | {"backends": [remote | {"tls": {"ca_file": "/fixture/backend-ca.pem"}}]},
+                 "DNS server_name", 2),
+                ("", "starttls only;", valid | {"backends": [remote | {"tls_mode": "plaintext"}]},
+                 "tls_mode implicit", 2),
+                ("", "starttls only;", valid | {"backends": [remote | {"tls": backend_tls | {"verify": False}}]},
+                 "unsupported SMTP backend TLS input", 2),
+                ("", "starttls only;", valid | {"backends": [remote, remote]}, "distinct literal", 2),
+                ("", "starttls only;", valid | {"auth_http": "http://user:marker@127.0.0.1/auth"},
+                 "without credentials", 2),
+                ("", "starttls only;", None, "--smtp-inputs", 1),
+            ):
+                with self.subTest(directives=directives, reason=reason):
+                    source.write_text(template % (flags, directives))
+                    args = [sys.executable, str(TOOL), str(source), "--preview", str(destination)]
+                    if values is not None:
+                        inputs.write_text(json.dumps({"127.0.0.1:1587": values}))
+                        args += ["--smtp-inputs", str(inputs)]
+                    result = subprocess.run(args, capture_output=True, text=True, check=False)
+                    preview = json.loads(result.stdout)["preview"]
+                    self.assertEqual(result.returncode, 1, preview)
+                    self.assertFalse(destination.exists())
+                    self.assertEqual((preview["source"], preview["line"]), ("mail.conf", line))
+                    self.assertIn(reason, preview["diagnostic"])
+                    self.assertNotIn("marker", result.stdout)
+
     def run_preview(self, names, locations, server_extra='', listener='127.0.0.1:8080'):
         with tempfile.TemporaryDirectory() as tmp:
             source, destination = (Path(tmp) / f for f in ("nginx.conf", "preview.yaml"))
@@ -40,6 +385,33 @@ class MigrationTests(unittest.TestCase):
                                             capture_output=True, check=False)
                 self.assertEqual(validation.returncode, 0, validation.stderr)
             return result.returncode, report, config
+
+    def test_http_upstream_preview_preserves_explicit_streaming_and_bounded_connect_timeout(self):
+        base = "location / { proxy_pass http://127.0.0.1:8000; %s }"
+        code, report, config = self.run_preview("app.test", base % (
+            "proxy_connect_timeout 250ms; proxy_buffering off; proxy_request_buffering off;"))
+        self.assertEqual(code, 0, report)
+        self.assertEqual(config["proxy"]["routes"][0]["http_policy"]["upstream"], {
+            "connect_ms": "250ms", "request_buffer": {"mode": "streaming"},
+            "response_buffer": {"mode": "streaming"},
+        })
+        for declaration in ("proxy_buffering on;", "proxy_connect_timeout 2s;",
+                            "proxy_request_buffering off; proxy_request_buffering off;"):
+            with self.subTest(declaration=declaration):
+                code, _, config = self.run_preview("app.test", base % declaration)
+                self.assertEqual(code, 1)
+                self.assertIsNone(config)
+
+    def test_preview_materializes_reference_socket_keepalive_default_and_override(self):
+        base = "location / { proxy_pass http://127.0.0.1:8000; %s }"
+        code, report, config = self.run_preview("app.test", base % "proxy_socket_keepalive ON;",
+                                                "proxy_socket_keepalive off;")
+        self.assertEqual(code, 0, report)
+        self.assertEqual(config["proxy"]["http_policy"]["upstream"]["socket_keepalive"], "off")
+        self.assertEqual(config["proxy"]["routes"][0]["http_policy"]["upstream"]["socket_keepalive"], "on")
+        code, report, config = self.run_preview("app.test", base % "")
+        self.assertEqual(code, 0, report)
+        self.assertEqual(config["proxy"]["http_policy"]["upstream"]["socket_keepalive"], "off")
 
     def test_include_expansion_provenance_and_validated_preview(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -318,12 +690,23 @@ class MigrationTests(unittest.TestCase):
         self.assertEqual(rows["/"]["try_files"], ["$uri", "$uri/"])
         self.assertEqual(rows["/assets/"]["alias"], "/srv/assets/")
         self.assertEqual(rows["/probe"]["body"], "ready")
-        for directive in ("root /srv/web; autoindex on;", "root /srv/web; try_files $uri @application;",
+        for directive in ("root /srv/web; autoindex_format csv;", "root /srv/web; try_files $uri @application;",
                           "alias /srv/assets;", "root $base;"):
             with self.subTest(directive=directive):
                 code, _, config = self.run_preview("example.org", "location /static/ { " + directive + " }")
                 self.assertEqual(code, 1)
                 self.assertIsNone(config)
+
+    def test_directory_policies_preview(self):
+        code, _, config = self.run_preview("example.org",
+            "location / { root /srv/web; index home.html; random_index off; autoindex on; "
+            "autoindex_format json; autoindex_exact_size off; autoindex_localtime on; }")
+        self.assertEqual(code, 0)
+        for route in config["proxy"]["routes"]:
+            self.assertEqual(route["http_policy"], {
+                "index": ["home.html"], "random_index": False,
+                "autoindex": {"enabled": True, "format": "json", "exact_size": False, "localtime": True},
+            })
 
     def test_unsupported_host_or_location_refuses_partial_preview(self):
         for names, locations in [
