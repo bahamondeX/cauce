@@ -34,7 +34,7 @@ Use a YAML configuration with an upstream reachable from the container and a lis
 ```sh
 docker run --rm --name cauce -p 127.0.0.1:8080:8080 \
   --mount type=bind,src="$PWD/cauce.yaml",dst=/etc/cauce/cauce.yaml,readonly \
-  bahamondex/cauce:v0.10.0 /etc/cauce/cauce.yaml
+  obahamondev/cauce:v0.10.0 /etc/cauce/cauce.yaml
 ```
 
 ## Try it locally
